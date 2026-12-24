@@ -1,3 +1,4 @@
+import ast
 import os
 import json
 
@@ -46,6 +47,8 @@ PREFERENCE_HUGGINGFACE_SPLITS = {
     "preference5_base50",
 }
 ORACLE_FIELDS = {"hard_logic", "hard_logic_py", "hard_logic_nl"}
+CONSTRAINT_LIST_FIELDS = ("hard_logic_py", "hard_logic_nl")
+PREFERENCE_LIST_FIELDS = ("preference", "preference_en", "preference_py")
 
 
 def _strip_oracle_fields(data_i):
@@ -63,11 +66,37 @@ def _validate_query_record(data_i):
     return data_i
 
 
-def _load_huggingface_split(split):
+def _decode_huggingface_record(data_i):
+    """Restore the list fields that the published CSV files store as text."""
+    for key in CONSTRAINT_LIST_FIELDS + PREFERENCE_LIST_FIELDS:
+        value = data_i.get(key)
+        if not isinstance(value, str):
+            continue
+        if value.lstrip().startswith("["):
+            try:
+                data_i[key] = ast.literal_eval(value.strip())
+            except (SyntaxError, ValueError) as error:
+                raise ValueError(
+                    f"Cannot decode {key} for {data_i.get('uid', '<unknown>')}."
+                ) from error
+        elif key in PREFERENCE_LIST_FIELDS:
+            # preference0_base50 stores its single preference without a list.
+            data_i[key] = [value]
+    return data_i
+
+
+def _read_huggingface_split(split):
     from datasets import load_dataset as hg_load_dataset
 
     config_name = "preference" if split in PREFERENCE_HUGGINGFACE_SPLITS else "default"
     return hg_load_dataset("LAMDA-NeSy/ChinaTravel", name=config_name)[split].to_list()
+
+
+def _load_huggingface_split(split):
+    return [
+        _validate_query_record(_decode_huggingface_record(data_i))
+        for data_i in _read_huggingface_split(split)
+    ]
 
 
 def _resolve_local_query_paths(data_dir, split, query_ids, lang):
@@ -206,7 +235,7 @@ def load_query(args):
 
     if args.splits not in DEFAULT_HUGGINGFACE_SPLITS:
         return load_query_local(args)
-    query_data = [_validate_query_record(data_i) for data_i in _load_huggingface_split(args.splits)]
+    query_data = _load_huggingface_split(args.splits)
 
     query_id_list = [data_i["uid"] for data_i in query_data]
     data_dict = {}

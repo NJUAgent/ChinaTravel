@@ -66,7 +66,8 @@ class RuleDrivenAgent(NesyAgent):
 
         # print("{} accommmodation, {} hotels (satisfied requirments)".format(query["target_city"], num_hotel))
 
-        index_list = hotel_info["id"].tolist()
+        # The planner looks hotels up by row position. IDs can have gaps.
+        index_list = list(range(num_hotel))
 
         # if "cost" in query:
         cost_list = hotel_info["price"].tolist()
