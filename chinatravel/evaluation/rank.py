@@ -30,10 +30,12 @@ preference_list = [
     "more unpopular attractions",
 ]
 min_best_list = [
-    "convenient_transport",
-    "convenient_restaurant",
-    "close_to_poi",
-    "less_walk",
+    "convenient transportation",
+    "convenient restaurants",
+    "close to poi",
+    "less walk",
+    "more outdoor attractions",
+    "more unpopular attractions",
     "less cost on meals",
     "less cost on hotel",
     "less cost on attractions",
@@ -47,9 +49,7 @@ max_best_list = [
     "easy trip",
     "more attractions",
     "more indoor attractions",
-    "more outdoor attractions",
     "more popular attractions",
-    "more unpopular attractions",
 ]
 
 func_result_name_list = [
@@ -110,22 +110,16 @@ def get_funcname_by_preference(preference: str):
 def get_rank_with_value(value_list, best_type: str):
     import pandas as pd
 
-    pandas_data = pd.Series(value_list)
-    if best_type == "max":
-        worst_value = min(pandas_data) - 1
-        for meta_data in pandas_data:
-            if meta_data == -1:
-                meta_data = worst_value
-        rank = pandas_data.rank(ascending=False, method="min")
-    elif best_type == "min":
-        worst_value = max(pandas_data) + 1
-        for meta_data in pandas_data:
-            if meta_data == -1:
-                meta_data = worst_value
-        rank = pandas_data.rank(ascending=True, method="min")
-    else:
+    if best_type not in ("max", "min"):
         raise CompareError("best_type should be 'max' or 'min'")
-    return rank.tolist()
+
+    values = pd.Series(value_list)
+    # The preference evaluator reserves -1 for unavailable results.
+    unavailable = values == -1
+    valid_values = values.mask(unavailable)
+    ranks = valid_values.rank(ascending=best_type == "min", method="min")
+    ranks.loc[unavailable] = valid_values.count() + 1
+    return ranks.tolist()
 
 
 def load_query(query_id_list):
@@ -146,93 +140,89 @@ def load_query(query_id_list):
     return query_data
 
 
-def rank(method_list, split_list):
+def _read_scores(root, split, method, query_ids):
     import pandas as pd
 
-    # load query data
-    for split in split_list:
-        query_id_list = []
-        query_id_list_file_path = os.path.join("./default_splits", f"{split}.txt")
-        with open(query_id_list_file_path, "r") as f:
-            for line in f.readlines():
-                query_id_list.append(line.strip())
-    queries = load_query(query_id_list)
+    path = root / f"splits_{split}" / method / "preference.csv"
+    frame = pd.read_csv(path, dtype={"data_id": str}).set_index("data_id", verify_integrity=True)
+    missing = set(query_ids) - set(frame.index)
+    if missing:
+        raise CompareError(f"{path} lacks {len(missing)} query results")
+    return frame
 
-    # load result data
-    results = {}
-    for query_id in query_id_list:
-        results[query_id] = {}
-    for split in split_list:
-        for method in method_list:
-            preference_results_path = os.path.join(
-                project_root_path,
-                "chinatravel",
-                "eval/eval_res",
-                f"splits_{split}",
-                method,
-                "preference.csv",
-            )
-            preference_results = pd.read_csv(preference_results_path).to_dict(
-                orient="records"
-            )
-            for preference_result in preference_results:
-                query_id = preference_result["data_id"]
-                results[query_id][method] = preference_result
 
-    # rank
-    rank_result = []
-    for method in method_list:
-        rank_result.append({"method": method})
-        for preference in preference_list:
-            rank_result[-1][preference] = []
-        rank_result[-1]["avg"] = -1
+def _metrics(query, split, use_concept):
+    if use_concept:
+        program = query["preference_py"]
+        if isinstance(program, list):
+            program = program[0]
+        operator, name = program.splitlines()[0].split()
+        direction = {"maximize": "max", "minimize": "min", "max": "max", "min": "min"}
+        if operator not in direction:
+            raise CompareError(f"Unknown preference operator: {operator}")
+        # Different splits can use the same result variable for different metrics.
+        yield f"{split}/{name}", "concept", direction[operator]
+        return
 
-    for query_id in query_id_list:
-        for preference in preference_list:
-            if preference == "close to poi":
-                flag = False
-                for preference_en in queries[query_id]["preference_en"]:
-                    if "close to" in preference_en:
-                        flag = True
-                        break
-                if not flag:
-                    continue
-            elif not preference in queries[query_id]["preference_en"]:
+    preferences = query["preference_en"]
+    if isinstance(preferences, str):
+        preferences = [preferences]
+    for preference in preference_list:
+        if preference == "close to poi":
+            if not any("close to" in item for item in preferences):
                 continue
-            value_list = []
-            for method in method_list:
-                if preference == "convenient transportation":
-                    print(query_id)
-                    print(
-                        f"method: {method}, value: {results[query_id][method][get_funcname_by_preference(preference)]}"
-                    )
-                value_list.append(
-                    results[query_id][method][get_funcname_by_preference(preference)]
-                )
-            rank_list = get_rank_with_value(
-                value_list, "max" if preference in max_best_list else "min"
-            )
-            for i, method in enumerate(method_list):
-                rank_result[i][
-                    preference if "close to" not in preference else "close to poi"
-                ].append(rank_list[i])
+        elif preference not in preferences:
+            continue
+        direction = "max" if preference in max_best_list else "min"
+        yield preference, get_funcname_by_preference(preference), direction
 
-    for i, method in enumerate(method_list):
-        avg = 0
-        num = 0
-        for preference in preference_list:
-            if len(rank_result[i][preference]) == 0:
-                print(f"no data for {method} {preference}")
-                rank_result[i][preference] = -1
-                continue
-            avg += sum(rank_result[i][preference])
-            num += len(rank_result[i][preference])
-            rank_result[i][preference] = sum(rank_result[i][preference]) / len(
-                rank_result[i][preference]
-            )
-        rank_result[i]["avg"] = avg / num
-    rank_result = pd.DataFrame(rank_result)
-    return rank_result
+
+def rank(method_list, split_list, lang="zh", results_dir=None):
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    import pandas as pd
+
+    from chinatravel.data.load_datasets import load_query as load_split
+
+    root = Path(results_dir) if results_dir else Path("eval_res")
+    if results_dir is None and not root.exists():
+        root = Path(project_root_path) / "chinatravel" / "eval" / "eval_res"
+
+    scores = {method: {} for method in method_list}
+    if not scores or len(scores) != len(method_list):
+        raise CompareError("Provide a nonempty list of distinct methods")
+    for split in dict.fromkeys(split_list):
+        query_ids, queries = load_split(SimpleNamespace(splits=split, lang=lang))
+        frames = [_read_scores(root, split, method, query_ids) for method in method_list]
+        formats = {"concept" in frame.columns for frame in frames}
+        if len(formats) != 1:
+            raise CompareError(f"Inconsistent preference formats for {split}")
+        use_concept = formats.pop()
+        if not use_concept:
+            for metrics in scores.values():
+                for preference in preference_list:
+                    metrics.setdefault(preference, [])
+        for uid in query_ids:
+            for label, column, direction in _metrics(queries[uid], split, use_concept):
+                values = [frame.at[uid, column] for frame in frames]
+                # Empty CSV cells represent failed evaluations.
+                values = [-1 if pd.isna(value) else float(value) for value in values]
+                ranks = get_rank_with_value(values, direction)
+                for method, position in zip(method_list, ranks):
+                    scores[method].setdefault(label, []).append(position)
+
+    rows = []
+    for method, metrics in scores.items():
+        positions = [position for group in metrics.values() for position in group]
+        if not positions:
+            raise CompareError("No matching preferences in the requested splits")
+        row = {"method": method}
+        for label, group in metrics.items():
+            row[label] = sum(group) / len(group) if group else -1
+        row["avg"] = sum(positions) / len(positions)
+        rows.append(row)
+    return pd.DataFrame(rows)
 
 
 if __name__ == "__main__":
@@ -241,7 +231,7 @@ if __name__ == "__main__":
     from chinatravel.agent.load_model import build_method_name, resolve_llm_name
 
     parser = argparse.ArgumentParser()
-    parser.add_argument("--splits", "-s", type=str, default="preference")
+    parser.add_argument("--splits", "-s", type=str, default="preference0_base50")
     parser.add_argument(
         "--methods",
         "-m",
@@ -257,6 +247,7 @@ if __name__ == "__main__":
         help="Model name used to derive default method names when --methods is omitted.",
     )
     parser.add_argument("--lang", "--locale", choices=["zh", "en"], default="zh")
+    parser.add_argument("--results-dir", default=None)
     args = parser.parse_args()
 
     if args.methods:
@@ -274,10 +265,11 @@ if __name__ == "__main__":
             build_method_name("TPCAgent", resolved_llm_name, lang=args.lang),
         ]
     split_list = [split.strip() for split in args.splits.split(",") if split.strip()]
-    rank_res = rank(method_list, split_list)
+    rank_res = rank(method_list, split_list, lang=args.lang, results_dir=args.results_dir)
     print(rank_res)
     file_name = f"rank_{time.strftime('%Y%m%d%H%M%S')}.csv"
     file_path = os.path.join(
         project_root_path, "chinatravel", "eval", "rank_preference", file_name
     )
+    os.makedirs(os.path.dirname(file_path), exist_ok=True)
     rank_res.to_csv(file_path, index=False)
