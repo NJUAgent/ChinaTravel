@@ -110,22 +110,16 @@ def get_funcname_by_preference(preference: str):
 def get_rank_with_value(value_list, best_type: str):
     import pandas as pd
 
-    pandas_data = pd.Series(value_list)
-    if best_type == "max":
-        worst_value = min(pandas_data) - 1
-        for meta_data in pandas_data:
-            if meta_data == -1:
-                meta_data = worst_value
-        rank = pandas_data.rank(ascending=False, method="min")
-    elif best_type == "min":
-        worst_value = max(pandas_data) + 1
-        for meta_data in pandas_data:
-            if meta_data == -1:
-                meta_data = worst_value
-        rank = pandas_data.rank(ascending=True, method="min")
-    else:
+    if best_type not in ("max", "min"):
         raise CompareError("best_type should be 'max' or 'min'")
-    return rank.tolist()
+
+    values = pd.Series(value_list)
+    # The preference evaluator reserves -1 for unavailable results.
+    unavailable = values == -1
+    valid_values = values.mask(unavailable)
+    ranks = valid_values.rank(ascending=best_type == "min", method="min")
+    ranks.loc[unavailable] = valid_values.count() + 1
+    return ranks.tolist()
 
 
 def load_query(query_id_list):
