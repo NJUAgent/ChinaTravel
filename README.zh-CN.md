@@ -41,7 +41,7 @@ ChinaTravel 同时支持了 AIC 2025 Travel Planning Challenge。赛事设置、
 ### 2026.12
 
 本次更新修正了测评器、偏好排名、规划器和已发布的数据。感谢
-[@VelVet8418](https://github.com/VelVet8418) 指出这些问题。
+[刘帅廷（Shuaiting Liu）](https://github.com/VelVet8418)指出这些问题。
 
 - 测评：修正跨夜营业时间、早餐时段、时间格式校验、小数票价和交通错误计数。
 - 偏好排名：将无效结果排在所有有效结果之后，并支持跨多个 split 排名。
@@ -373,8 +373,8 @@ fabiundstefan，包括 [Fabian Missbrenner](https://github.com/fabufab)，以负
 披露并详细记录测评器和计分问题。他们的反馈直接推动了 2026.08 版本对时间顺序、交通、
 餐次和有效性验证的完善。
 
-感谢 [@VelVet8418](https://github.com/VelVet8418) 指出 2026.12 更新中修复的测评和
-数据问题。
+感谢[刘帅廷（Shuaiting Liu）](https://github.com/VelVet8418)指出 2026.12 更新中修复的
+测评和数据问题。
 
 同时感谢
 [@450112489](https://github.com/450112489)、

@@ -45,8 +45,8 @@ retained in the [competition archive](TPC@AIC2025/readme.md).
 ### 2026.12
 
 This update corrects the evaluator, preference ranking, planners, and released
-data. We thank [@VelVet8418](https://github.com/VelVet8418) for reporting these
-issues.
+data. We thank [Shuaiting Liu (刘帅廷)](https://github.com/VelVet8418) for
+reporting these issues.
 
 - Evaluation: corrected overnight opening hours, breakfast times, clock-time
   validation, fractional ticket prices, and transport error counting.
@@ -411,7 +411,7 @@ responsible disclosure and careful documentation of evaluator and scoring
 issues. Their reports materially informed the chronology, transport, meal, and
 validity fixes included in the 2026.08 release.
 
-We thank [@VelVet8418](https://github.com/VelVet8418) for reporting the
+We thank [Shuaiting Liu (刘帅廷)](https://github.com/VelVet8418) for reporting the
 evaluation and data issues addressed in the 2026.12 update.
 
 We also thank
