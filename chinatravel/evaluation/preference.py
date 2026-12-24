@@ -77,12 +77,14 @@ def convenient_transport(plan_json):
     transport_count = 0
     for plan_of_day in plan:
         for activity in plan_of_day["activities"]:
-            if "transports" in activity:
+            if activity.get("transports"):
                 transport_count += 1
                 for transport in activity["transports"]:
                     time_cost += calc_time_delta(
                         transport["start_time"], transport["end_time"]
                     )
+    if not transport_count:
+        return -1
     average_time_cost = time_cost / transport_count
     return average_time_cost
 
@@ -113,20 +115,27 @@ def near_poi(plan_json, poi_list):
     if len(plan) == 1:
         return -1
     city = plan_json["target_city"]
-    accommodation_name = ""
-    for plan_of_day in plan:
-        for activity in plan_of_day["activities"]:
-            if activity["type"] == "accommodation":
-                accommodation_name = activity["position"]
-                break
-    dist_cost = 0
-    for poi in poi_list:
-        # print("city", city, "accommodation_name", accommodation_name, "poi", poi)
-        dist_cost += _goto(
-            city, accommodation_name, poi, start_time="00:00", transport_type="walk"
-        )[0]["distance"]
-    average_dist_cost = dist_cost / poi_count
-    return average_dist_cost
+    hotels = [
+        activity["position"]
+        for day in plan
+        for activity in day["activities"]
+        if activity["type"] == "accommodation"
+    ]
+    if not hotels:
+        return -1
+    distance = 0
+    for hotel in hotels:
+        for poi in poi_list:
+            try:
+                route = _goto(city, hotel, poi, start_time="00:00", transport_type="walk")
+            except (KeyError, ValueError):
+                return -1
+            if not isinstance(route, list) or not route or not isinstance(route[0], dict):
+                return -1
+            if "distance" not in route[0]:
+                return -1
+            distance += route[0]["distance"]
+    return distance / (len(hotels) * poi_count)
 
 
 def less_walk(plan_json):
@@ -151,7 +160,8 @@ def meal_cost_ratio(plan_json):
         for activity in plan_of_day["activities"]:
             if activity["type"] in ["breakfast", "lunch", "dinner"]:
                 meal_cost += activity["cost"]
-    return meal_cost / total_cost(plan_json)
+    total = total_cost(plan_json)
+    return meal_cost / total if total else -1
 
 
 def accommodation_cost_ratio(plan_json):
@@ -161,7 +171,8 @@ def accommodation_cost_ratio(plan_json):
         for activity in plan_of_day["activities"]:
             if activity["type"] == "accommodation":
                 accommodation_cost += activity["cost"]
-    return accommodation_cost / total_cost(plan_json)
+    total = total_cost(plan_json)
+    return accommodation_cost / total if total else -1
 
 
 def attraction_cost_ratio(plan_json):
@@ -171,7 +182,8 @@ def attraction_cost_ratio(plan_json):
         for activity in plan_of_day["activities"]:
             if activity["type"] == "attraction":
                 attraction_cost += activity["cost"]
-    return attraction_cost / total_cost(plan_json)
+    total = total_cost(plan_json)
+    return attraction_cost / total if total else -1
 
 
 def total_cost(plan_json):
@@ -203,6 +215,8 @@ def attraction_satisfaction(plan_json):
                 actual_time = calc_time_delta(
                     activity["start_time"], activity["end_time"]
                 )
+                if actual_time <= 0:
+                    return -1
                 recommend_time_list.append(recommend_time)
                 actual_time_list.append(actual_time)
     if len(recommend_time_list) == 0:
@@ -220,6 +234,8 @@ def attraction_satisfaction(plan_json):
 def attraction_count(plan_json):
     plan = plan_json["itinerary"]
     day_num = len(plan)
+    if not day_num:
+        return -1
     attraction_count = 0
     for plan_of_day in plan:
         for activity in plan_of_day["activities"]:
@@ -242,6 +258,8 @@ def indoor_attraction_ratio(plan_json):
                 attraction_info = _get_attractions().select(
                     city, key="name", func=lambda x: x == attraction_name
                 ).iloc[0]
+                if "indoor" not in attraction_info or _pd().isna(attraction_info["indoor"]):
+                    return -1
                 if attraction_info["indoor"] == 1:
                     indoor_attraction_count += 1
     if attraction_count == 0:
@@ -262,6 +280,8 @@ def popular_attraction_ratio(plan_json):
                 attraction_info = _get_attractions().select(
                     city, key="name", func=lambda x: x == attraction_name
                 ).iloc[0]
+                if "popularity" not in attraction_info or _pd().isna(attraction_info["popularity"]):
+                    return -1
                 popular_score_sum += attraction_info["popularity"]
     if attraction_count == 0:
         return -1
@@ -290,8 +310,10 @@ def _evaluate_preference(symbolic_input, plan_json, lang=None):
     result = {}
     poi_list_str = ""
     preference_list = symbolic_input["preference_en"]
+    if isinstance(preference_list, str):
+        preference_list = [preference_list]
     for preference in preference_list:
-        if "close to" in preference:
+        if "close to" in preference and "{" in preference and "}" in preference:
             poi_list_str = preference.split("{")[1].split("}")[0]
             break
     poi_list = poi_list_str.replace("，", ",").split(",")
