@@ -38,6 +38,26 @@ ChinaTravel 同时支持了 AIC 2025 Travel Planning Challenge。赛事设置、
 
 ## 📝 更新日志
 
+### 2026.12
+
+本次更新修正了测评器、偏好排名、规划器和已发布的数据。感谢
+[@VelVet8418](https://github.com/VelVet8418) 指出这些问题。
+
+- 测评：修正跨夜营业时间、早餐时段、时间格式校验、小数票价和交通错误计数。
+- 偏好排名：将无效结果排在所有有效结果之后，并支持跨多个 split 排名。
+- 检索与规划：去除重复的酒店条目，补全缺失的地铁支线，并按每条 Query 的语言生成
+  规划反馈。
+- Query 加载：修复 Hugging Face 公开 split 的加载。
+- 数据：为英文重名的地点提供不同名称并修正坐标，将 11 个景点的最短游览时长限制在
+  营业时长以内，并同步更新 10 条 Phase 2 Query。
+
+详见[测评器修复记录](docs/EVALUATOR_FIX_LOG.md)和
+[偏好修复记录](docs/PREFERENCE_FIX_LOG.md)。
+
+> [!IMPORTANT]
+> 使用本版本前，请重新下载最新的 Query 和沙盒数据。旧版本的成绩不能与本版本直接
+> 比较，发布结果时请注明代码 commit 和沙盒版本。
+
 ### 2026.08
 
 2026.08 版本是 ChinaTravel 在比赛结束后的正式维护版本，统一整合了
@@ -337,6 +357,8 @@ DSL 安全控制流、合成约束和翻译修复。
 - [翻译与审计](scripts/TRANSLATION_PIPELINE.zh-CN.md)
 - [修复版沙盒导出](scripts/SANDBOX_EXPORT.md)
 - [赛后版本验证报告](docs/RELEASE_VALIDATION.md)
+- [测评器修复记录](docs/EVALUATOR_FIX_LOG.md)
+- [偏好修复记录](docs/PREFERENCE_FIX_LOG.md)
 - [TPC@AIC 2025](TPC@AIC2025/readme.md)
 
 ## 🏆 历届比赛
@@ -348,8 +370,11 @@ DSL 安全控制流、合成约束和翻译修复。
 
 感谢 [Stefan Schneider](https://github.com/stefanbschneider) 和 Team
 fabiundstefan，包括 [Fabian Missbrenner](https://github.com/fabufab)，以负责任的方式
-披露并详细记录测评器和计分问题。他们的反馈直接推动了本版本对时间顺序、交通、
+披露并详细记录测评器和计分问题。他们的反馈直接推动了 2026.08 版本对时间顺序、交通、
 餐次和有效性验证的完善。
+
+感谢 [@VelVet8418](https://github.com/VelVet8418) 指出 2026.12 更新中修复的测评和
+数据问题。
 
 同时感谢
 [@450112489](https://github.com/450112489)、

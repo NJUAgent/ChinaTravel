@@ -42,6 +42,31 @@ retained in the [competition archive](TPC@AIC2025/readme.md).
 
 ## 📝 Changelog
 
+### 2026.12
+
+This update corrects the evaluator, preference ranking, planners, and released
+data. We thank [@VelVet8418](https://github.com/VelVet8418) for reporting these
+issues.
+
+- Evaluation: corrected overnight opening hours, breakfast times, clock-time
+  validation, fractional ticket prices, and transport error counting.
+- Preference ranking: placed unavailable results after all valid ones and added
+  support for ranking across multiple splits.
+- Retrieval and planning: removed duplicate hotel listings, restored missing
+  metro branches, and used each query's language for planner feedback.
+- Query loading: fixed loading of the public Hugging Face splits.
+- Data: gave venues that shared an English name distinct names, corrected their
+  coordinates, capped the minimum visit duration of 11 attractions at their
+  opening hours, and updated ten Phase 2 queries to match.
+
+See the [evaluator](docs/EVALUATOR_FIX_LOG.md) and
+[preference](docs/PREFERENCE_FIX_LOG.md) repair logs for details.
+
+> [!IMPORTANT]
+> Download the latest query and sandbox releases before using this version.
+> Scores from earlier versions are not directly comparable. Report the code
+> commit and sandbox revision with published results.
+
 ### 2026.08
 
 The 2026.08 release is the maintained post-competition version of ChinaTravel.
@@ -369,6 +394,8 @@ control flow, synthetic constraints, and translation repair.
 - [Translation and audit](scripts/TRANSLATION_PIPELINE.md)
 - [Fixed sandbox export](scripts/SANDBOX_EXPORT.md)
 - [Post-competition release validation](docs/RELEASE_VALIDATION.md)
+- [Evaluator repair log](docs/EVALUATOR_FIX_LOG.md)
+- [Preference repair log](docs/PREFERENCE_FIX_LOG.md)
 - [TPC@AIC 2025](TPC@AIC2025/readme.md)
 
 ## 🏆 Competition Archives
@@ -382,7 +409,10 @@ We thank [Stefan Schneider](https://github.com/stefanbschneider) and Team
 fabiundstefan, including [Fabian Missbrenner](https://github.com/fabufab), for the
 responsible disclosure and careful documentation of evaluator and scoring
 issues. Their reports materially informed the chronology, transport, meal, and
-validity fixes included in this release.
+validity fixes included in the 2026.08 release.
+
+We thank [@VelVet8418](https://github.com/VelVet8418) for reporting the
+evaluation and data issues addressed in the 2026.12 update.
 
 We also thank
 [@450112489](https://github.com/450112489),
