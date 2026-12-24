@@ -137,7 +137,7 @@
                         },
                         {
                             "start": "Huangmaoping-Metro Station",
-                            "end": "Hongqi River Ditch-Metro Station",
+                            "end": "Hongqihegou-Metro Station",
                             "mode": "metro",
                             "start_time": "11:12",
                             "end_time": "11:32",
@@ -147,7 +147,7 @@
                             "tickets": 3
                         },
                         {
-                            "start": "Hongqi River Ditch-Metro Station",
+                            "start": "Hongqihegou-Metro Station",
                             "end": "Three-Step Ladder Old Hotpot - Authentic Chongqing Flavor",
                             "mode": "walk",
                             "start_time": "11:32",
@@ -168,7 +168,7 @@
                     "transports": [
                         {
                             "start": "Three-Step Ladder Old Hotpot - Authentic Chongqing Flavor",
-                            "end": "Hongqi River Ditch-Metro Station",
+                            "end": "Hongqihegou-Metro Station",
                             "mode": "walk",
                             "start_time": "12:40",
                             "end_time": "12:48",
@@ -177,7 +177,7 @@
                             "price": 0
                         },
                         {
-                            "start": "Hongqi River Ditch-Metro Station",
+                            "start": "Hongqihegou-Metro Station",
                             "end": "Chaotianmen-Metro Station",
                             "mode": "metro",
                             "start_time": "12:48",
@@ -220,7 +220,7 @@
                         },
                         {
                             "start": "Chaotianmen-Metro Station",
-                            "end": "Jiangbei City-Metro Station",
+                            "end": "Jiangbeicheng-Metro Station",
                             "mode": "metro",
                             "start_time": "14:36",
                             "end_time": "14:39",
@@ -230,7 +230,7 @@
                             "tickets": 3
                         },
                         {
-                            "start": "Jiangbei City-Metro Station",
+                            "start": "Jiangbeicheng-Metro Station",
                             "end": "Gray Whale Restaurant (IFS Store)",
                             "mode": "walk",
                             "start_time": "14:39",
@@ -251,7 +251,7 @@
                     "transports": [
                         {
                             "start": "Gray Whale Restaurant (IFS Store)",
-                            "end": "Jiangbei City-Metro Station",
+                            "end": "Jiangbeicheng-Metro Station",
                             "mode": "walk",
                             "start_time": "18:00",
                             "end_time": "18:01",
@@ -260,7 +260,7 @@
                             "price": 0
                         },
                         {
-                            "start": "Jiangbei City-Metro Station",
+                            "start": "Jiangbeicheng-Metro Station",
                             "end": "Chaotianmen-Metro Station",
                             "mode": "metro",
                             "start_time": "18:01",
@@ -406,8 +406,8 @@
                 {
                     "position": "Chongqing Zoo",
                     "type": "attraction",
-                    "price": 24,
-                    "cost": 72,
+                    "price": 24.5,
+                    "cost": 73.5,
                     "start_time": "12:23",
                     "end_time": "13:53",
                     "transports": [

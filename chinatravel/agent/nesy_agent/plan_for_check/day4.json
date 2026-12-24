@@ -406,8 +406,8 @@
                 {
                     "position": "重庆动物园",
                     "type": "attraction",
-                    "price": 24,
-                    "cost": 72,
+                    "price": 24.5,
+                    "cost": 73.5,
                     "start_time": "12:23",
                     "end_time": "13:53",
                     "transports": [
