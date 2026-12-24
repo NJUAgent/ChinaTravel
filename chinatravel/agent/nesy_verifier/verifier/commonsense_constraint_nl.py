@@ -2,6 +2,10 @@
 import sys
 
 
+from chinatravel.environment.opening_hours import (
+    breakfast_overlaps_service,
+    visit_during_opening_hours,
+)
 from chinatravel.environment.tools.accommodations.apis import Accommodations
 from chinatravel.environment.tools.restaurants.apis import Restaurants
 from chinatravel.environment.tools.attractions.apis import Attractions
@@ -326,15 +330,11 @@ def collect_attractions_error(symbolic_input, plan_json, verbose=False):
             
             # 开放时间
             opentime, endtime = select_attraction["opentime"].values[0],  select_attraction["endtime"].values[0]
-            if time_compare_if_earlier_equal(endtime, opentime):
-                endtime = str(int(endtime.split(":")[0]) + 24) + ":" + endtime.split(":")[1]
-            try: 
-                activity_i["start_time"]
-                activity_i["end_time"]
-
-                # if time_compare_if_earlier_equal(endtime, activity_i["start_time"]) or time_compare_if_earlier_equal(activity_i["end_time"], opentime): 
-                if not (time_compare_if_earlier_equal(opentime, activity_i["start_time"]) and time_compare_if_earlier_equal(activity_i["end_time"], endtime)):
-                    error_info.append(f"The attraction, {activity_i['position']} in day {day_i+1}, is closed when you visiting. Its open time is [{opentime} -- {endtime}]")
+            try:
+                if not visit_during_opening_hours(
+                    opentime, endtime, activity_i["start_time"], activity_i["end_time"]
+                ):
+                    error_info.append(f"The attraction, {activity_i['position']} in day {day_i+1}, requires a positive visit duration within [{opentime} -- {endtime}]")
                 
             except:
                 error_info.append(f"The attraction activity, {activity_i['position']} in day {day_i+1}, shoud provide the visiting time.")
@@ -342,7 +342,7 @@ def collect_attractions_error(symbolic_input, plan_json, verbose=False):
             # 返回信息保证一致: price
             try: 
                 activity_i["price"]
-                if int(activity_i["price"]) != int(select_attraction["price"].values[0]):
+                if activity_i["price"] != select_attraction["price"].values[0]:
                     error_info.append(f"Incorrect price infomation of attraction ,{activity_i['position']} in day {day_i+1}.")
 
             except: 
@@ -516,12 +516,8 @@ def collect_restaurants_error(symbolic_input, plan_json, verbose=False):
                     activity_i["start_time"]
                     activity_i["end_time"]
 
-                    if time_compare_if_earlier_equal("09:00", activity_i["start_time"]):
-                        error_info.append(f"The start_time of breakfast activity, {activity_i['position']} in day {day_i+1}, cannot be later than 09:00.")
-                        
-                    if time_compare_if_earlier_equal(activity_i["end_time"], "06:00"):
-                        error_info.append(f"The end_time of breakfast activity, {activity_i['position']} in day {day_i+1}, cannot be earlier than 06:00.")
-
+                    if not breakfast_overlaps_service(activity_i["start_time"], activity_i["end_time"]):
+                        error_info.append(f"Breakfast at {activity_i['position']} on day {day_i + 1} must overlap 06:00 to 09:00.")
                 except:
                     error_info.append(f"The start_time and end_time of breakfast activity, {activity_i['position']} in day {day_i+1}, should be provided")
 
@@ -553,6 +549,12 @@ def collect_restaurants_error(symbolic_input, plan_json, verbose=False):
             try:
                 activity_i["start_time"]
                 activity_i["end_time"]
+                if activity_i["type"] == "breakfast" and not breakfast_overlaps_service(
+                    activity_i["start_time"], activity_i["end_time"]
+                ):
+                    error_info.append(
+                        f"Breakfast at {activity_i['position']} on day {day_i + 1} must overlap 06:00 to 09:00."
+                    )
                 if activity_i["type"] == "lunch":
                     if time_compare_if_earlier_equal("14:00", activity_i["start_time"]):
                         error_info.append(f"The start_time of lunch activity, {activity_i['position']} in day {day_i+1}, cannot be later than 14:00.")
@@ -579,15 +581,12 @@ def collect_restaurants_error(symbolic_input, plan_json, verbose=False):
             
             # 开放时间
             opentime, endtime = select_restaurant["opentime"].values[0],  select_restaurant["endtime"].values[0]
-            if time_compare_if_earlier_equal(endtime, opentime):
-                endtime = str(int(endtime.split(":")[0]) + 24) + ":" + endtime.split(":")[1]
             try:
-                activity_i["start_time"]
-                activity_i["end_time"]
-                # if time_compare_if_earlier_equal(endtime, activity_i["start_time"]) or time_compare_if_earlier_equal(activity_i["end_time"], opentime): 
-                if not (time_compare_if_earlier_equal(opentime, activity_i["start_time"]) and time_compare_if_earlier_equal(activity_i["end_time"], endtime)):
+                if not visit_during_opening_hours(
+                    opentime, endtime, activity_i["start_time"], activity_i["end_time"]
+                ):
                     # table_statistics.loc[0,  'Visiting Restruants in their closed time'] = 1
-                    error_info.append(f"The restaurant, {activity_i['position']} in day {day_i+1}, is closed when you visiting. Its open time is [{opentime} -- {endtime}]")
+                    error_info.append(f"The restaurant, {activity_i['position']} in day {day_i+1}, requires a positive visit duration within [{opentime} -- {endtime}]")
                 
             except:
                 # table_statistics.loc[0,  'Visiting Restruants in their closed time'] = 1
@@ -653,6 +652,7 @@ def collect_transport_error(symbolic_input, plan_json, verbose=False):
                     # table_statistics.loc[0] = [1, 1, 1, 1]
                     # error_info.append("Key Error: [start, end, start_time, end_time]")
                     error_info.append("Innercity transport should provide the information, 'from', 'to', 'mode', 'start_time', and 'end_time'. ")
+                    continue
 
                 source_poi = transport_i["from"]
                 target_poi = transport_i["to"]

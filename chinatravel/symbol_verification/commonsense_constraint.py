@@ -1,6 +1,10 @@
 import sys
 
 
+from chinatravel.environment.opening_hours import (
+    breakfast_overlaps_service,
+    visit_during_opening_hours,
+)
 from chinatravel.environment.tools.accommodations.apis import Accommodations
 from chinatravel.environment.tools.restaurants.apis import Restaurants
 from chinatravel.environment.tools.attractions.apis import Attractions
@@ -516,14 +520,10 @@ def Is_attractions_correct(symbolic_input, plan_json, verbose=False):
             
             # 开放时间
             opentime, endtime = select_attraction["opentime"].values[0],  select_attraction["endtime"].values[0]
-            if time_compare_if_earlier_equal(endtime, opentime):
-                endtime = str(int(endtime.split(":")[0]) + 24) + ":" + endtime.split(":")[1]
-            try: 
-                activity_i["start_time"]
-                activity_i["end_time"]
-
-                # if time_compare_if_earlier_equal(endtime, activity_i["start_time"]) or time_compare_if_earlier_equal(activity_i["end_time"], opentime): 
-                if not (time_compare_if_earlier_equal(opentime, activity_i["start_time"]) and time_compare_if_earlier_equal(activity_i["end_time"], endtime)):
+            try:
+                if not visit_during_opening_hours(
+                    opentime, endtime, activity_i["start_time"], activity_i["end_time"]
+                ):
                     # return return_info(False, "The attraction is closed now. {}, open time: [{} -- {}]".format(activity_i["position"], opentime, endtime))
                     table_statistics.loc[0,  'Visiting attraction in their closed time'] = 1
                     error_info.append("The attraction is closed now. {}, open time: [{} -- {}]".format(activity_i["position"], opentime, endtime))
@@ -534,7 +534,7 @@ def Is_attractions_correct(symbolic_input, plan_json, verbose=False):
             # 返回信息保证一致: price
             try: 
                 activity_i["price"]
-                if int(activity_i["price"]) != int(select_attraction["price"].values[0]):
+                if activity_i["price"] != select_attraction["price"].values[0]:
                     # return return_info(False, "Incorrect cost infomation of attraction [{}], cost: {} ".format(activity_i["position"], activity_i["cost"]))
                     table_statistics.loc[0,  'Incorrect price Information of attraction'] = 1
                     error_info.append("Incorrect price infomation of attraction [{}], price: {} ".format(activity_i["position"], activity_i["price"]))
@@ -738,10 +738,10 @@ def Is_restaurants_correct(symbolic_input, plan_json, verbose=False):
                     activity_i["start_time"]
                     activity_i["end_time"]
 
-                    if time_compare_if_earlier_equal("09:00", activity_i["start_time"]) or time_compare_if_earlier_equal(activity_i["end_time"], "06:00"):
+                    if not breakfast_overlaps_service(activity_i["start_time"], activity_i["end_time"]):
                     
                         table_statistics.loc[0,  'Inappropriate Meal Times'] = 1
-                        error_info.append("The time of breakfast should be in [06:00 -- 09:00]")
+                        error_info.append("Breakfast must overlap the interval from 06:00 to 09:00.")
                 except:
                     table_statistics.loc[0,  'Inappropriate Meal Times'] = 1
                     error_info.append("The time of breakfast should be provided")
@@ -775,6 +775,11 @@ def Is_restaurants_correct(symbolic_input, plan_json, verbose=False):
             try:
                 activity_i["start_time"]
                 activity_i["end_time"]
+                if activity_i["type"] == "breakfast" and not breakfast_overlaps_service(
+                    activity_i["start_time"], activity_i["end_time"]
+                ):
+                    table_statistics.loc[0, "Inappropriate Meal Times"] = 1
+                    error_info.append("Breakfast must overlap the interval from 06:00 to 09:00.")
                 if activity_i["type"] == "lunch" and (time_compare_if_earlier_equal("14:00", activity_i["start_time"]) or time_compare_if_earlier_equal(activity_i["end_time"], "11:00")):
                     table_statistics.loc[0, 'Inappropriate Meal Times'] = 1
                     error_info.append("The time of lunch should be in [11:00 -- 14:00]")
@@ -797,15 +802,12 @@ def Is_restaurants_correct(symbolic_input, plan_json, verbose=False):
             
             # 开放时间
             opentime, endtime = select_restaurant["opentime"].values[0],  select_restaurant["endtime"].values[0]
-            if time_compare_if_earlier_equal(endtime, opentime):
-                endtime = str(int(endtime.split(":")[0]) + 24) + ":" + endtime.split(":")[1]
             try:
-                activity_i["start_time"]
-                activity_i["end_time"]
-                # if time_compare_if_earlier_equal(endtime, activity_i["start_time"]) or time_compare_if_earlier_equal(activity_i["end_time"], opentime): 
-                if not (time_compare_if_earlier_equal(opentime, activity_i["start_time"]) and time_compare_if_earlier_equal(activity_i["end_time"], endtime)):
+                if not visit_during_opening_hours(
+                    opentime, endtime, activity_i["start_time"], activity_i["end_time"]
+                ):
                     table_statistics.loc[0,  'Visiting Restruants in their closed time'] = 1
-                    error_info.append("The attraction is closed now. open time: [{} -- {}]".format(opentime, endtime))
+                    error_info.append("The restaurant is closed now. open time: [{} -- {}]".format(opentime, endtime))
             except:
                 table_statistics.loc[0,  'Visiting Restruants in their closed time'] = 1
                 error_info.append("Schedule of Restruants should be provided")
@@ -833,7 +835,7 @@ def Is_transport_correct(symbolic_input, plan_json, verbose=False):
     
 
     target_city = symbolic_input["target_city"]
-    table_statistics = pd.DataFrame(columns=['Unavailable Inner-City Transport', 'Incorrect Information of Inner-City Transporton on price, distance, and duration', 'Inccorrect cost information of Inner-City Transport'])
+    table_statistics = pd.DataFrame(columns=['Unavailable Inner-City Transport', 'Incorrect Information of Inner-City Transporton on price, distance, and duration', 'Incorrect cost information of Inner-City Transport'])
 
     error_info = []    
     try: 
@@ -857,15 +859,12 @@ def Is_transport_correct(symbolic_input, plan_json, verbose=False):
                     continue
                 # print(transport_i)
 
-                try:
-                    transport_i[0]["start"]
-                    transport_i[-1]["end"]
-                    transport_i[0]["start_time"]
-                    transport_i[-1]["end_time"]
-                except:
+                required = {"start", "end", "mode", "start_time", "end_time"}
+                if any(not isinstance(leg, dict) or not required.issubset(leg) for leg in transport_i):
                     table_statistics.loc[0] = [1, 1, 1]
-                    error_info.append("Key Error: [start, end, start_time, end_time]")
-                
+                    error_info.append("Each transport leg must provide start, end, mode, start_time and end_time.")
+                    continue
+
                 source_poi = transport_i[0]["start"]
                 target_poi = transport_i[-1]["end"]
                 start_time = transport_i[0]["start_time"]
@@ -886,6 +885,10 @@ def Is_transport_correct(symbolic_input, plan_json, verbose=False):
                         continue
 
 
+                    if not isinstance(tools_return, list) or len(tools_return) != 3:
+                        table_statistics.loc[0] = [1, 1, 1]
+                        error_info.append(f"No three-leg metro route from {source_poi} to {target_poi}.")
+                        continue
                     for idx, trans_ii in enumerate(transport_i):
                         
                         try:
@@ -961,9 +964,10 @@ def Is_transport_correct(symbolic_input, plan_json, verbose=False):
 
                     try:
                         tools_return = innercity_transport.goto(city=target_city, start=source_poi, end=target_poi, start_time=start_time, transport_type=transport_i[0]["mode"], verbose=False)
-                        if not isinstance(tools_return, list):
+                        if not isinstance(tools_return, list) or len(tools_return) != 1:
                             table_statistics.loc[0] = [1, 1, 1]
                             error_info.append("Can not find a path of transport {} -> {}".format(source_poi, target_poi))
+                            continue
                     except:
                         table_statistics.loc[0] = [1, 1, 1]
                         error_info.append("GoTo error city [{}], start [{}], end [{}], start_time [{}], transport_type [metro]".format(target_city, source_poi, target_poi, start_time))
@@ -988,7 +992,7 @@ def Is_transport_correct(symbolic_input, plan_json, verbose=False):
                                 error_info.append("Incorrect duration infomation of transport {} -> {}".format(source_poi, target_poi) + "  [{}], Tool: [{}]".format(trans_ii, tools_return[idx]))
                             
                         except:
-                            table_statistics.loc[0,  'Incorrect Duration Information of Inner-City Transport'] = 1
+                            table_statistics.loc[0,  'Incorrect Information of Inner-City Transporton on price, distance, and duration'] = 1
                             error_info.append("Incorrect duration infomation of transport {} -> {}".format(source_poi, target_poi) + "  [{}], Tool: [{}]".format(trans_ii, tools_return[idx]))
 
 
@@ -1263,51 +1267,14 @@ def func_commonsense_constraints(symbolic_input, plan_json, verbose=False, lang=
 
 
 def evaluate_commonsense_constraints(data_index, symbolic_input_dict, plan_json_dict, verbose=False):
-    # assert len(symbolic_input_list)==len(plan_json_list)
+    """Return the three summary values used by the symbolic verification API."""
+    from chinatravel.evaluation.commonsense_constraint import evaluate_commonsense_constraints as evaluate
 
-    func_list = [Is_activity_grounded, Is_intercity_transport_correct, Is_attractions_correct, Is_hotels_correct, Is_restaurants_correct, Is_transport_correct, Is_time_correct, Is_space_correct]
-    total_correct = 0
+    macro, micro, results, _ = evaluate(
+        data_index, symbolic_input_dict, plan_json_dict, verbose=verbose
+    )
+    return macro, micro, results
 
-    individual_results = []
-    results_per_sample=[]
-
-
-    result_agg = pd.DataFrame(columns=['data_id'])
-    result_agg['data_id'] = data_index
-
-    individual_succ = 0
-
-    for ii, idx in tqdm(enumerate(data_index), total=len(data_index)):
-    # for i,(symbolic_input,plan_json) in enumerate(zip(symbolic_input_list,plan_json_list)):
-        
-
-
-        symbolic_input, plan_json = symbolic_input_dict[idx], plan_json_dict[idx]  
-        
-        if verbose:
-            print(symbolic_input)
-            print(plan_json)
-        
-        for func in func_list:
-
-            table_res, error_info = func(symbolic_input, plan_json, verbose=verbose)
-            for colum_i in table_res.columns:
-                if colum_i not in result_agg.columns:
-                    result_agg[colum_i] = 0
-
-                result_agg.loc[ii, colum_i] = table_res[colum_i].loc[0]
-
-            # print(info)
-        if result_agg.loc[ii][1:].sum() == 0:
-            individual_succ += 1
-                            
-
-    total_count=len(data_index)
-    micro_accuracy = 1. - result_agg.drop("data_id", axis=1).sum().sum() / (total_count * (result_agg.shape[1] - 1))
-    
-    macro_accuracy = individual_succ / total_count
-
-    return macro_accuracy*100, micro_accuracy*100, result_agg
 
 if __name__ == "__main__":
     
