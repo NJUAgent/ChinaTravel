@@ -11,6 +11,16 @@ from poi.apis import Poi
 from chinatravel.environment.language import CITY_SLUGS, city_names, normalize_lang, relative_database_path
 
 
+def _distinct_accommodations(rows: DataFrame) -> DataFrame:
+    """Keep the first matching ID for each otherwise identical listing."""
+    if len(rows) < 2:
+        return rows
+    fields = [column for column in rows.columns if column != "id"]
+    if not fields:
+        return rows
+    return rows.drop_duplicates(subset=fields, keep="first")
+
+
 class Accommodations:
 
     def __init__(self, base_path: str = None, en_version=False, lang=None):
@@ -49,23 +59,25 @@ class Accommodations:
     def select(self, city, key, func: Callable) -> DataFrame:
         if key not in self.data[city].keys():
             return "Key not found."
-        bool_list = [func(x) for x in self.data[city][key]]
-        return self.data[city][bool_list]
+        rows = self.data[city]
+        # Apply the predicate first so every original ID remains searchable.
+        matches = [func(value) for value in rows[key]]
+        return _distinct_accommodations(rows[matches]) if matches else rows.copy()
 
     def nearby(self, city, point: str, topk: int = None, dist: float = 5) -> DataFrame:
         lat_lon = self.poi.search(city, point)
         if isinstance(lat_lon, str):
             return lat_lon
         lat, lon = lat_lon
+        tmp = _distinct_accommodations(self.data[city]).copy()
         distance = [
             geodesic((lat, lon), (x, y)).km
-            for x, y in zip(self.data[city]["lat"], self.data[city]["lon"])
+            for x, y in zip(tmp["lat"], tmp["lon"])
         ]
-        tmp = self.data[city].copy()
         tmp["distance"] = distance
         if dist is not None:
             tmp = tmp[tmp["distance"] < dist]
-        tmp = tmp.sort_values(by=["distance"])
+        tmp = tmp.sort_values(by="distance", kind="stable")
         if topk is not None:
             return tmp.head(topk)
         return tmp

@@ -302,13 +302,13 @@ Description: Returns a list of (key, type) pairs of the accommodations data.
 Parameters:
 city: The city name.
 (7) accommodations_select(city: str, key: str = "", func: Callable):
-Description: Returns a DataFrame with data filtered by the specified key with the specified function.
+Description: Filters the source rows first. Listings identical except for ID appear once, with the first matching ID. Every original ID remains searchable.
 Parameters:
 city: The city name.
 key: The key column to filter, only one key can be used. If not specified, return all data.
 func: The lambda function applied to the key column, must return a boolean value. Only apply to one key. If not specified, return all data.
 (8) accommodations_nearby(city: str, point: str, topk: int, dist: float):
-Description: Returns the top K accommodations within the specified distance of the location.
+Description: Returns up to K distinct listings within the specified distance. Equal distances retain source order.
 Parameters:
 city: The city name.
 point: The name of the location.

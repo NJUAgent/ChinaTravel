@@ -67,7 +67,7 @@ We also implement `__str__` method for `EnvOutput` to ensure the string won't be
     - city: The city name.
 - accommodations_select(city: str, key: str, func: Callable):
 
-  - Description: Returns a DataFrame with data filtered by the specified key with the specified function.
+  - Description: Filters the source rows first. Listings identical except for ID appear once, with the first matching ID. Every original ID remains searchable.
   - Parameters:
     - city: The city name.
     - key: The key column to filter, only one key can be used.
@@ -75,7 +75,7 @@ We also implement `__str__` method for `EnvOutput` to ensure the string won't be
   - Example: `env("accommodations_select('上海', 'name', lambda x: x == '桔子水晶上海外滩豫园酒店')")`
 - accommodations_nearby(city: str, point: str, topk: int, dist: float):
 
-  - Description: Returns the top K accommodations within the specified distance of the location.
+  - Description: Returns up to K distinct listings within the specified distance. Equal distances retain source order.
   - Parameters:
     - city: The city name.
     - point: The name of the location.

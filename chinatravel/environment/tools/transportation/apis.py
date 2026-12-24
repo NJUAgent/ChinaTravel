@@ -9,33 +9,46 @@ from chinatravel.environment.language import CITY_SLUGS, city_names, normalize_l
 
 
 def get_lines_and_stations(city, SUBWAY_PATH):
-    stations_all = []
-    metro_lines = {}
     with open(SUBWAY_PATH, "r", encoding="utf-8") as file:
-        subway_data = json.load(file)
-    for line in subway_data[city]:
-        metro_lines[line["name"]] = []
-        for station in line["stations"]:
-            lat, lon = map(float, station["position"].split(","))
-            metro_lines[line["name"]].append(station["name"])
-            stations_all.append({"name": station["name"], "position": (lon, lat)})
+        lines = json.load(file)[city]
+
+    stations_all = []
+    seen_stations = set()
+    metro_lines = {}
     station_to_line = {}
-    for line, stations in metro_lines.items():
-        for station in stations:
-            station_to_line[station] = line
+    line_names = {line["name"] for line in lines}
+    for line in lines:
+        # Branches share a public line name but each has its own ordered stops.
+        name = line["name"]
+        branch = name
+        number = 1
+        while branch in metro_lines or (number > 1 and branch in line_names):
+            number += 1
+            branch = f"{name} [{number}]"
+        stops = []
+        metro_lines[branch] = stops
+        for station in line["stations"]:
+            station_name = station["name"]
+            stops.append(station_name)
+            station_to_line[station_name] = branch
+            lon, lat = map(float, station["position"].split(","))
+            key = (station_name, lat, lon)
+            if key not in seen_stations:
+                seen_stations.add(key)
+                stations_all.append({"name": station_name, "position": (lat, lon)})
     return stations_all, metro_lines, station_to_line
 
 
 def build_graph(metro_lines):
     graph = {}
-    for line, stations in metro_lines.items():
-        for i in range(len(stations)):
-            if stations[i] not in graph:
-                graph[stations[i]] = []
-            if i > 0:
-                graph[stations[i]].append(stations[i - 1])
-            if i < len(stations) - 1:
-                graph[stations[i]].append(stations[i + 1])
+    for stops in metro_lines.values():
+        for station in stops:
+            graph.setdefault(station, [])
+        for start, end in zip(stops, stops[1:]):
+            if start == end or end in graph[start]:
+                continue
+            graph[start].append(end)
+            graph[end].append(start)
     return graph
 
 
@@ -194,7 +207,6 @@ class Transportation:
         locationB = end
         coordinate_A = self.poi_search.search(city, locationA)
         coordinate_B = self.poi_search.search(city, locationB)
-        city_cn = city
         if city in self.city_list_chinese:
             city = self.city_list[self.city_list_chinese.index(city)]
         elif isinstance(city, str) and city.lower() in self.city_list:
@@ -262,22 +274,15 @@ class Transportation:
                 locationB_name,
                 locationB,
             )
-            if stationA == stationB:
+            # One display name may refer to different locations in the same city.
+            if stationA is not None and stationA == stationB:
                 if verbose:
                     print("Too near. Walk.")
                 return "No solution"
-                return self.goto(
-                    city_cn,
-                    locationA_name,
-                    locationB_name,
-                    start_time,
-                    transport_type="walk",
-                    verbose=verbose,
-                )
-            shortest_path = find_shortest_path(
-                graph, stationA["name"], stationB["name"]
-            )
             if stationA and stationB:
+                shortest_path = find_shortest_path(
+                    graph, stationA["name"], stationB["name"]
+                )
                 distance_between_stations = geodesic(
                     stationA["position"], stationB["position"]
                 ).kilometers
@@ -342,8 +347,7 @@ class Transportation:
                         )
                     )
                 return transports
-            else:
-                raise NotImplementedError
+            return "No solution"
 
     def _metro_station_suffix(self):
         return "-Metro Station" if self.lang == "en" else "-地铁站"
