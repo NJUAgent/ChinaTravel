@@ -5,6 +5,7 @@ import pandas as pd
 import json
 import numpy as np
 
+from chinatravel.environment.opening_hours import daily_window, meal_window
 from chinatravel.agent.base import BaseAgent
 from chinatravel.agent.nesy_agent.utils import (
     time_compare_if_earlier_equal,
@@ -373,40 +374,12 @@ class NesyAgent(BaseAgent):
         self, current_plan, poi_type, poi_sel, current_day, arrived_time, transports_sel
     ):
 
-        # 开放时间
-        opentime, endtime = (
-            poi_sel["opentime"],
-            poi_sel["endtime"],
+        act_start_time, endtime = meal_window(
+            poi_sel["opentime"], poi_sel["endtime"], arrived_time, poi_type
         )
-
-        # it is closed ...
-        if time_compare_if_earlier_equal(endtime, arrived_time):
-            raise Exception("Add POI error")
-        if time_compare_if_earlier_equal(arrived_time, opentime):
-            act_start_time = opentime
-        else:
-            act_start_time = arrived_time
-
-        if poi_type == "lunch" and time_compare_if_earlier_equal(
-            act_start_time, "11:00"
-        ):
-            act_start_time = "11:00"
-        if poi_type == "lunch" and time_compare_if_earlier_equal(endtime, "11:00"):
-            raise Exception("Add POI error")
-
-        if poi_type == "dinner" and time_compare_if_earlier_equal(
-            act_start_time, "17:00"
-        ):
-            act_start_time = "17:00"
-        if poi_type == "dinner" and time_compare_if_earlier_equal(endtime, "17:00"):
-            raise Exception("Add POI error")
 
         if poi_type == "lunch" and time_compare_if_earlier_equal(
             "13:00", act_start_time
-        ):
-            raise Exception("Add POI error")
-        if poi_type == "dinner" and time_compare_if_earlier_equal(
-            "20:00", act_start_time
         ):
             raise Exception("Add POI error")
 
@@ -420,8 +393,8 @@ class NesyAgent(BaseAgent):
             activities=tmp_plan[current_day]["activities"],
             position=poi_sel["name"],
             poi_type=poi_type,
-            price=int(poi_sel["price"]),
-            cost=int(poi_sel["price"]) * self.query["people_number"],
+            price=float(poi_sel["price"]),
+            cost=float(poi_sel["price"]) * self.query["people_number"],
             start_time=act_start_time,
             end_time=act_end_time,
             innercity_transports=transports_sel,
@@ -432,16 +405,9 @@ class NesyAgent(BaseAgent):
         self, current_plan, poi_type, poi_sel, current_day, arrived_time, transports_sel
     ):
 
-        # 开放时间
-        opentime, endtime = (
-            poi_sel["opentime"],
-            poi_sel["endtime"],
+        opentime, endtime = daily_window(
+            poi_sel["opentime"], poi_sel["endtime"], arrived_time
         )
-
-        # it is closed ...
-
-        opentime, endtime = poi_sel["opentime"], poi_sel["endtime"]
-        # it is closed ...
         if time_compare_if_earlier_equal(endtime, arrived_time):
             raise Exception("Add POI error")
 
@@ -460,8 +426,8 @@ class NesyAgent(BaseAgent):
             activities=tmp_plan[current_day]["activities"],
             position=poi_sel["name"],
             poi_type=poi_type,
-            price=int(poi_sel["price"]),
-            cost=int(poi_sel["price"]) * self.query["people_number"],
+            price=float(poi_sel["price"]),
+            cost=float(poi_sel["price"]) * self.query["people_number"],
             start_time=act_start_time,
             end_time=act_end_time,
             innercity_transports=transports_sel,
@@ -1291,9 +1257,8 @@ class NesyAgent(BaseAgent):
                                 else:
                                     arrived_time = transports_sel[-1]["end_time"]
 
-                                opentime, endtime = (
-                                    poi_sel["opentime"],
-                                    poi_sel["endtime"],
+                                opentime, endtime = daily_window(
+                                    poi_sel["opentime"], poi_sel["endtime"], arrived_time
                                 )
                                 # too late
                                 if time_compare_if_earlier_equal("21:00", arrived_time):
@@ -1332,8 +1297,8 @@ class NesyAgent(BaseAgent):
                                     activities=plan[current_day]["activities"],
                                     position=poi_sel["name"],
                                     poi_type=poi_type,
-                                    price=int(poi_sel["price"]),
-                                    cost=int(poi_sel["price"])
+                                    price=float(poi_sel["price"]),
+                                    cost=float(poi_sel["price"])
                                     * self.query["people_number"],
                                     start_time=act_start_time,
                                     end_time=act_end_time,

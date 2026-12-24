@@ -79,7 +79,7 @@
                         },
                         {
                             "start": "Universal Resort-Metro Station",
-                            "end": "Dongfeng North Bridge-Metro Station",
+                            "end": "Dongfeng Beiqiao-Metro Station",
                             "mode": "metro",
                             "start_time": "18:39",
                             "end_time": "19:19",
@@ -89,7 +89,7 @@
                             "tickets": 1
                         },
                         {
-                            "start": "Dongfeng North Bridge-Metro Station",
+                            "start": "Dongfeng Beiqiao-Metro Station",
                             "end": "SOLANA Blue Harbor",
                             "mode": "walk",
                             "start_time": "19:19",
@@ -111,7 +111,7 @@
                     "transports": [
                         {
                             "start": "SOLANA Blue Harbor",
-                            "end": "Dongfeng North Bridge-Metro Station",
+                            "end": "Dongfeng Beiqiao-Metro Station",
                             "mode": "walk",
                             "start_time": "20:54",
                             "end_time": "20:59",
@@ -120,7 +120,7 @@
                             "price": 0
                         },
                         {
-                            "start": "Dongfeng North Bridge-Metro Station",
+                            "start": "Dongfeng Beiqiao-Metro Station",
                             "end": "Terminal 2-Metro Station",
                             "mode": "metro",
                             "start_time": "20:59",

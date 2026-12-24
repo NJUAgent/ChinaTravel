@@ -37,6 +37,10 @@ class Poi:
         city_key = city.lower() if isinstance(city, str) else city
         if city_key in self.city_list:
             city = self.city_cn_list[self.city_list.index(city_key)]
+        elif city in city_names("zh"):
+            city = self.city_cn_list[city_names("zh").index(city)]
+        if city not in self.data:
+            return f"No such city. Check the city name: {city}."
         city_data = self.data[city]
         try:
             return city_data[name]

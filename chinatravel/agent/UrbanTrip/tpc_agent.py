@@ -8,12 +8,12 @@ import re
 import ast
 from geopy.distance import geodesic
 
+from chinatravel.environment.opening_hours import can_start_visit, daily_window, meal_window, opening_minutes
 from chinatravel.agent.base import BaseAgent
 from chinatravel.agent.UrbanTrip.utils import (
     time_compare_if_earlier_equal,
     calc_cost_from_itinerary_wo_intercity,
     add_time_delta,
-    get_time_delta,
     TimeOutError,
 )
 
@@ -1066,9 +1066,8 @@ class UrbanTrip(BaseAgent):
                     # 根据开放时间过滤
                     candidate_res_filtered = candidate_res_list[
                         candidate_res_list.apply(
-                            lambda row: (
-                                    time_compare_if_earlier_equal(row["opentime"], current_time) and
-                                    time_compare_if_earlier_equal(current_time, row["endtime"])
+                            lambda row: can_start_visit(
+                                row["opentime"], row["endtime"], current_time
                             ),
                             axis=1
                         )
@@ -1146,20 +1145,13 @@ class UrbanTrip(BaseAgent):
                                 else:
                                     arrived_time = transports_sel[-1]["end_time"]
 
-                                opentime, endtime = (
-                                    poi_sel["opentime"],
-                                    poi_sel["endtime"],
-                                )
-
-                                # it is closed ...
-                                if time_compare_if_earlier_equal(endtime, arrived_time):
-                                    closed = True
-                                    if time_compare_if_earlier_equal(endtime, opentime):  # 营业到第二天
-                                        closed = False
-                                    if closed:
-                                        self.backtrack_count += 1
-                                        print("The restaurant is closed now...")
-                                        continue
+                                try:
+                                    act_start_time, endtime = meal_window(
+                                        poi_sel["opentime"], poi_sel["endtime"], arrived_time, poi_type
+                                    )
+                                except ValueError:
+                                    self.backtrack_count += 1
+                                    continue
 
                                 backtrack_flag = False
                                 if self.transport_rules_by_distance is not None:
@@ -1184,23 +1176,12 @@ class UrbanTrip(BaseAgent):
                                     self.backtrack_count += 1
                                     continue
 
-                                # 确定活动开始时间,如果到达早于开放时间，则从开放时间开始
-                                if time_compare_if_earlier_equal(
-                                        arrived_time, opentime
-                                ):
-                                    act_start_time = opentime
-                                else:
-                                    act_start_time = arrived_time
-
                                 poi_time = 60
                                 # 计算活动结束时间
                                 act_end_time = add_time_delta(act_start_time, poi_time)
-                                aet = act_end_time
                                 # 如果结束时间超过景点关闭时间，则截断为关闭时间
                                 if time_compare_if_earlier_equal(endtime, act_end_time):
                                     act_end_time = endtime
-                                    if time_compare_if_earlier_equal(endtime, opentime):  # 营业到第二天
-                                        act_end_time = aet
 
                                 if not self.too_many_backtrack:
                                     # 到达时间约束
@@ -1321,20 +1302,13 @@ class UrbanTrip(BaseAgent):
                                 else:
                                     arrived_time = transports_sel[-1]["end_time"]
 
-                                opentime, endtime = (
-                                    poi_sel["opentime"],
-                                    poi_sel["endtime"],
-                                )
-
-                                # it is closed ...
-                                if time_compare_if_earlier_equal(endtime, arrived_time):
-                                    closed = True
-                                    if time_compare_if_earlier_equal(endtime, opentime):  # 营业到第二天
-                                        closed = False
-                                    if closed:
-                                        self.backtrack_count += 1
-                                        print("The restaurant is closed now...")
-                                        continue
+                                try:
+                                    act_start_time, endtime = meal_window(
+                                        poi_sel["opentime"], poi_sel["endtime"], arrived_time, poi_type
+                                    )
+                                except ValueError:
+                                    self.backtrack_count += 1
+                                    continue
 
                                 backtrack_flag = False
                                 if self.transport_rules_by_distance is not None:
@@ -1358,23 +1332,12 @@ class UrbanTrip(BaseAgent):
                                 if backtrack_flag and not self.too_many_backtrack:
                                     self.backtrack_count += 1
                                     continue
-                                # 确定活动开始时间,如果到达早于开放时间，则从开放时间开始
-                                if time_compare_if_earlier_equal(
-                                        arrived_time, opentime
-                                ):
-                                    act_start_time = opentime
-                                else:
-                                    act_start_time = arrived_time
-
                                 poi_time = 60
                                 # 计算活动结束时间
                                 act_end_time = add_time_delta(act_start_time, poi_time)
-                                aet = act_end_time
                                 # 如果结束时间超过景点关闭时间，则截断为关闭时间
                                 if time_compare_if_earlier_equal(endtime, act_end_time):
                                     act_end_time = endtime
-                                    if time_compare_if_earlier_equal(endtime, opentime):  # 营业到第二天
-                                        act_end_time = aet
 
                                 # 到达时间约束
                                 if not self.too_many_backtrack:
@@ -1491,20 +1454,13 @@ class UrbanTrip(BaseAgent):
                             else:
                                 arrived_time = transports_sel[-1]["end_time"]
 
-                            opentime, endtime = (
-                                poi_sel["opentime"],
-                                poi_sel["endtime"],
-                            )
-
-                            # it is closed ...
-                            if time_compare_if_earlier_equal(endtime, arrived_time):
-                                closed = True
-                                if time_compare_if_earlier_equal(endtime, opentime): # 营业到第二天
-                                    closed = False
-                                if closed:
-                                    self.backtrack_count += 1
-                                    print("The restaurant is closed now...")
-                                    continue
+                            try:
+                                act_start_time, endtime = meal_window(
+                                    poi_sel["opentime"], poi_sel["endtime"], arrived_time, poi_type
+                                )
+                            except ValueError:
+                                self.backtrack_count += 1
+                                continue
 
                             backtrack_flag = False
                             if self.transport_rules_by_distance is not None:
@@ -1529,23 +1485,12 @@ class UrbanTrip(BaseAgent):
                                 self.backtrack_count += 1
                                 continue
 
-                            # 确定活动开始时间,如果到达早于开放时间，则从开放时间开始
-                            if time_compare_if_earlier_equal(
-                                    arrived_time, opentime
-                            ):
-                                act_start_time = opentime
-                            else:
-                                act_start_time = arrived_time
-
                             poi_time = 60
                             # 计算活动结束时间
                             act_end_time = add_time_delta(act_start_time, poi_time)
-                            aet = act_end_time
                             # 如果结束时间超过景点关闭时间，则截断为关闭时间
                             if time_compare_if_earlier_equal(endtime, act_end_time):
                                 act_end_time = endtime
-                                if time_compare_if_earlier_equal(endtime, opentime):  # 营业到第二天
-                                    act_end_time = aet
 
                             if not self.too_many_backtrack:
                                 # 到达时间约束
@@ -1674,9 +1619,8 @@ class UrbanTrip(BaseAgent):
                     # 根据开放时间过滤
                     candidate_attr_filtered = candidate_attr_list[
                         candidate_attr_list.apply(
-                            lambda row: (
-                                    time_compare_if_earlier_equal(row["opentime"], current_time) and
-                                    time_compare_if_earlier_equal(current_time, row["endtime"])
+                            lambda row: can_start_visit(
+                                row["opentime"], row["endtime"], current_time
                             ),
                             axis=1
                         )
@@ -1724,7 +1668,7 @@ class UrbanTrip(BaseAgent):
                     if not must_candidates.empty:
                         must_candidates = must_candidates.copy()
                         must_candidates["open_duration"] = must_candidates.apply(
-                            lambda row: get_time_delta(row["opentime"], row["endtime"]),
+                            lambda row: opening_minutes(row["opentime"], row["endtime"]),
                             axis=1
                         )
                         must_candidates = must_candidates.sort_values(by="open_duration", ascending=True).reset_index(drop=True)
@@ -1777,9 +1721,8 @@ class UrbanTrip(BaseAgent):
                                 else:
                                     arrived_time = transports_sel[-1]["end_time"]
 
-                                opentime, endtime = (
-                                    poi_sel["opentime"],
-                                    poi_sel["endtime"],
+                                opentime, endtime = daily_window(
+                                    poi_sel["opentime"], poi_sel["endtime"], arrived_time
                                 )
 
                                 # it is closed ...
@@ -1882,8 +1825,8 @@ class UrbanTrip(BaseAgent):
                                     activities=plan[current_day]["activities"],
                                     position=poi_sel["name"],
                                     poi_type=poi_type,
-                                    price=int(poi_sel["price"]),
-                                    cost=int(poi_sel["price"])
+                                    price=float(poi_sel["price"]),
+                                    cost=float(poi_sel["price"])
                                          * self.query["people_number"],
                                     start_time=act_start_time,
                                     end_time=act_end_time,
@@ -1964,9 +1907,8 @@ class UrbanTrip(BaseAgent):
                                 else:
                                     arrived_time = transports_sel[-1]["end_time"]
 
-                                opentime, endtime = (
-                                    poi_sel["opentime"],
-                                    poi_sel["endtime"],
+                                opentime, endtime = daily_window(
+                                    poi_sel["opentime"], poi_sel["endtime"], arrived_time
                                 )
 
                                 # it is closed ...
@@ -2069,8 +2011,8 @@ class UrbanTrip(BaseAgent):
                                     activities=plan[current_day]["activities"],
                                     position=poi_sel["name"],
                                     poi_type=poi_type,
-                                    price=int(poi_sel["price"]),
-                                    cost=int(poi_sel["price"])
+                                    price=float(poi_sel["price"]),
+                                    cost=float(poi_sel["price"])
                                          * self.query["people_number"],
                                     start_time=act_start_time,
                                     end_time=act_end_time,
@@ -2146,9 +2088,8 @@ class UrbanTrip(BaseAgent):
                             else:
                                 arrived_time = transports_sel[-1]["end_time"]
 
-                            opentime, endtime = (
-                                poi_sel["opentime"],
-                                poi_sel["endtime"],
+                            opentime, endtime = daily_window(
+                                poi_sel["opentime"], poi_sel["endtime"], arrived_time
                             )
 
                             # it is closed ...
@@ -2251,8 +2192,8 @@ class UrbanTrip(BaseAgent):
                                 activities=plan[current_day]["activities"],
                                 position=poi_sel["name"],
                                 poi_type=poi_type,
-                                price=int(poi_sel["price"]),
-                                cost=int(poi_sel["price"])
+                                price=float(poi_sel["price"]),
+                                cost=float(poi_sel["price"])
                                      * self.query["people_number"],
                                 start_time=act_start_time,
                                 end_time=act_end_time,
@@ -3311,61 +3252,28 @@ class UrbanTrip(BaseAgent):
             self, current_plan, poi_type, poi_sel, current_day, arrived_time, transports_sel
     ):
 
-        # 开放时间
-        opentime, endtime = (
-            poi_sel["opentime"],
-            poi_sel["endtime"],
+        act_start_time, endtime = meal_window(
+            poi_sel["opentime"], poi_sel["endtime"], arrived_time, poi_type
         )
-
-        # it is closed ...
-        # if time_compare_if_earlier_equal(endtime, arrived_time):
-        #     raise Exception("Add POI error")
-        if time_compare_if_earlier_equal(arrived_time, opentime):
-            act_start_time = opentime
-        else:
-            act_start_time = arrived_time
-
-        if poi_type == "lunch" and time_compare_if_earlier_equal(
-                act_start_time, "11:00"
-        ):
-            act_start_time = "11:00"
-        if poi_type == "lunch" and time_compare_if_earlier_equal(endtime, "11:00"):
-            raise Exception("ERROR: restaurant closed before 11:00")
-
-        if poi_type == "dinner" and time_compare_if_earlier_equal(
-                act_start_time, "17:00"
-        ):
-            act_start_time = "17:00"
-
-        if poi_type == "dinner" and time_compare_if_earlier_equal(endtime, "17:00"):
-            if not time_compare_if_earlier_equal(endtime, opentime):
-                raise Exception("ERROR: restaurant closed before 17:00")
 
         if poi_type == "lunch" and time_compare_if_earlier_equal(
                 "13:00", act_start_time
         ):
             raise Exception("ERROR: lunch begins after 13:00")
-        if poi_type == "dinner" and time_compare_if_earlier_equal(
-                "20:00", act_start_time
-        ):
-            raise Exception("ERROR: dinner begins after 20:00")
 
         poi_time = 60
         act_end_time = add_time_delta(act_start_time, poi_time)
-        aet = act_end_time
         # 如果结束时间超过景点关闭时间，则截断为关闭时间
         if time_compare_if_earlier_equal(endtime, act_end_time):
             act_end_time = endtime
-            if time_compare_if_earlier_equal(endtime, opentime):  # 营业到第二天
-                act_end_time = aet
 
         tmp_plan = deepcopy(current_plan)
         tmp_plan[current_day]["activities"] = self.add_poi(
             activities=tmp_plan[current_day]["activities"],
             position=poi_sel["name"],
             poi_type=poi_type,
-            price=int(poi_sel["price"]),
-            cost=int(poi_sel["price"]) * self.query["people_number"],
+            price=float(poi_sel["price"]),
+            cost=float(poi_sel["price"]) * self.query["people_number"],
             start_time=act_start_time,
             end_time=act_end_time,
             innercity_transports=transports_sel,
@@ -3376,16 +3284,9 @@ class UrbanTrip(BaseAgent):
             self, current_plan, poi_type, poi_sel, current_day, arrived_time, transports_sel
     ):
 
-        # 开放时间
-        opentime, endtime = (
-            poi_sel["opentime"],
-            poi_sel["endtime"],
+        opentime, endtime = daily_window(
+            poi_sel["opentime"], poi_sel["endtime"], arrived_time
         )
-
-        # it is closed ...
-
-        opentime, endtime = poi_sel["opentime"], poi_sel["endtime"]
-        # it is closed ...
         if time_compare_if_earlier_equal(endtime, arrived_time):
             raise Exception("Add POI error")
 
@@ -3404,8 +3305,8 @@ class UrbanTrip(BaseAgent):
             activities=tmp_plan[current_day]["activities"],
             position=poi_sel["name"],
             poi_type=poi_type,
-            price=int(poi_sel["price"]),
-            cost=int(poi_sel["price"]) * self.query["people_number"],
+            price=float(poi_sel["price"]),
+            cost=float(poi_sel["price"]) * self.query["people_number"],
             start_time=act_start_time,
             end_time=act_end_time,
             innercity_transports=transports_sel,

@@ -9,8 +9,9 @@ _TOOLS_BY_LANG = {}
 
 
 def _infer_lang_from_city(city):
-    if city in CITY_NAMES["en"]:
-        return "en"
+    for lang, names in CITY_NAMES.items():
+        if city in names:
+            return lang
     return _current_lang
 
 
