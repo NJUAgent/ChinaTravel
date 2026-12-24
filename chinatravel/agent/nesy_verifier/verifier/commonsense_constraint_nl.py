@@ -1,7 +1,12 @@
+import math
+from functools import lru_cache
 
-import sys
-
-
+from chinatravel.environment.language import CITY_NAMES
+from chinatravel.symbol_verification import commonsense_constraint as checks
+from chinatravel.symbol_verification.commonsense_constraint import (
+    attraction_cost_matches,
+    attraction_price_matches,
+)
 from chinatravel.environment.opening_hours import (
     breakfast_overlaps_service,
     visit_during_opening_hours,
@@ -11,46 +16,32 @@ from chinatravel.environment.tools.restaurants.apis import Restaurants
 from chinatravel.environment.tools.attractions.apis import Attractions
 from chinatravel.environment.tools.intercity_transport.apis import IntercityTransport
 from chinatravel.environment.tools.transportation.apis import Transportation
-# from env.tools.transportation.apis import GoTo
-# from envs import goto
-import json
-import os
-import sys
-from tqdm import tqdm
-import math
-from chinatravel.evaluation.utils import load_json_file
-    
-import pandas as pd
-
-accommodation = Accommodations()
-restaurants = Restaurants()
-attractions = Attractions()
-intercity_transport=IntercityTransport()
-innercity_transport=Transportation()
 
 
-'''
-Constraints:
-Available
-1. Intercity transport information exsits and is objective: ID, time, startpos and endpos need to be correct.
-2. Attractions
-3. Hotels
-4. Restaurants
-5. transportation
-6. Times
-7. space
-'''
-
-def return_info_debug(flag, info):
-    return flag, info
+@lru_cache(maxsize=10)
+def _tool_for_language(tool_type, lang):
+    return tool_type(lang=lang)
 
 
-def return_info_test(flag, info):
-    return flag
-
+def _has_transport_lists(plan):
+    if not isinstance(plan, dict) or not isinstance(plan.get("itinerary"), list):
+        return False
+    for day in plan["itinerary"]:
+        if not isinstance(day, dict) or not isinstance(day.get("activities"), list):
+            return False
+        for activity in day["activities"]:
+            if not isinstance(activity, dict) or not isinstance(activity.get("transports"), list):
+                return False
+    return True
 
 
 def collect_intercity_transport_error(symbolic_input, plan_json, verbose=False):
+    lang = checks._infer_lang(symbolic_input)
+    if symbolic_input.get("target_city") not in CITY_NAMES[lang]:
+        return [f"Unsupported destination: {symbolic_input.get('target_city')}"]
+    if symbolic_input.get("start_city") not in CITY_NAMES[lang]:
+        return [f"Unsupported departure city: {symbolic_input.get('start_city')}"]
+    intercity_transport = _tool_for_language(IntercityTransport, lang)
     
     error_info = []
 
@@ -67,6 +58,11 @@ def collect_intercity_transport_error(symbolic_input, plan_json, verbose=False):
         return error_info
 
     
+    if not plan_json["itinerary"] or not all(
+        isinstance(day, dict) and day.get("activities")
+        for day in (plan_json["itinerary"][0], plan_json["itinerary"][-1])
+    ):
+        return ["The itinerary must include departure and return activities."]
     first_day_plan=plan_json["itinerary"][0]
     last_day_plan=plan_json["itinerary"][-1]
 
@@ -286,6 +282,10 @@ def collect_intercity_transport_error(symbolic_input, plan_json, verbose=False):
 
 
 def collect_attractions_error(symbolic_input, plan_json, verbose=False):
+    lang = checks._infer_lang(symbolic_input)
+    if symbolic_input.get("target_city") not in CITY_NAMES[lang]:
+        return [f"Unsupported destination: {symbolic_input.get('target_city')}"]
+    attractions = _tool_for_language(Attractions, lang)
     
     
     target_city = symbolic_input["target_city"]
@@ -342,7 +342,7 @@ def collect_attractions_error(symbolic_input, plan_json, verbose=False):
             # 返回信息保证一致: price
             try: 
                 activity_i["price"]
-                if activity_i["price"] != select_attraction["price"].values[0]:
+                if not attraction_price_matches(activity_i["price"], select_attraction["price"].values[0]):
                     error_info.append(f"Incorrect price infomation of attraction ,{activity_i['position']} in day {day_i+1}.")
 
             except: 
@@ -352,7 +352,7 @@ def collect_attractions_error(symbolic_input, plan_json, verbose=False):
             try: 
                 activity_i["tickets"]
                 activity_i["cost"]
-                if abs(activity_i["price"] * activity_i["tickets"] - activity_i["cost"]) > .1:
+                if not attraction_cost_matches(activity_i["price"], activity_i["tickets"], activity_i["cost"]):
                     error_info.append(f"Incorrect cost information of attraction activity, {activity_i['position']} in day {day_i+1}, [cost = price * tickets].")
                         
             except: 
@@ -373,6 +373,10 @@ def collect_attractions_error(symbolic_input, plan_json, verbose=False):
     
 
 def collect_hotels_error(symbolic_input, plan_json, verbose=False): 
+    lang = checks._infer_lang(symbolic_input)
+    if symbolic_input.get("target_city") not in CITY_NAMES[lang]:
+        return [f"Unsupported destination: {symbolic_input.get('target_city')}"]
+    accommodation = _tool_for_language(Accommodations, lang)
 
     target_city = symbolic_input["target_city"]
     error_info = []    
@@ -457,6 +461,11 @@ def collect_hotels_error(symbolic_input, plan_json, verbose=False):
     return error_info
 
 def collect_restaurants_error(symbolic_input, plan_json, verbose=False): 
+    lang = checks._infer_lang(symbolic_input)
+    if symbolic_input.get("target_city") not in CITY_NAMES[lang]:
+        return [f"Unsupported destination: {symbolic_input.get('target_city')}"]
+    restaurants = _tool_for_language(Restaurants, lang)
+    accommodation = _tool_for_language(Accommodations, lang)
     
     target_city = symbolic_input["target_city"]
     # table_statistics = pd.DataFrame(columns=['Unavailable Restruants', 'Visiting Restruants in their closed time', 'Repeated Restruants Choices', 'Incorrect price Information of Restruants', 'Inappropriate Meal Times'])
@@ -614,86 +623,64 @@ def collect_restaurants_error(symbolic_input, plan_json, verbose=False):
     return error_info
 
 
-def collect_transport_error(symbolic_input, plan_json, verbose=False): 
-    
+def collect_transport_error(symbolic_input, plan_json, verbose=False):
+    lang = checks._infer_lang(symbolic_input)
+    city = symbolic_input.get("target_city")
+    if city not in CITY_NAMES[lang]:
+        return [f"Unsupported destination: {city}"]
+    transport = _tool_for_language(Transportation, lang)
+    if _has_transport_lists(plan_json):
+        _, errors = checks.Is_transport_correct(
+            symbolic_input, plan_json, verbose=verbose, transport_tool=transport
+        )
+        return errors
 
-    target_city = symbolic_input["target_city"]
+    if not isinstance(plan_json, dict) or not isinstance(plan_json.get("itinerary"), list):
+        return ["Format Error. Please strictly follow the instructions in the prompt."]
 
-    error_info = []    
-    try: 
-        plan_json["itinerary"]
-    except:
-        error_info = ["Format Error. Please strictly follow the instructions in the prompt."]
-        return error_info
-    
-    if type(plan_json["itinerary"])!= list:
-        error_info = ["Format Error. Please strictly follow the instructions in the prompt."]
-        return error_info
-
-    plan = plan_json["itinerary"]
-    for day_i, day_plan_i in enumerate(plan):
-        for activity_i in day_plan_i["activities"]:
-
-            if "transports" in activity_i:
-                
-                transport_i = activity_i["transports"]
-
-                if (transport_i) == 'empty':
-                    continue
-                # print(transport_i)
-
-                try:
-                    transport_i["from"]
-                    transport_i["to"]
-                    transport_i['mode']
-                    transport_i["start_time"]
-                    transport_i["end_time"]
-                except:
-                    # table_statistics.loc[0] = [1, 1, 1, 1]
-                    # error_info.append("Key Error: [start, end, start_time, end_time]")
-                    error_info.append("Innercity transport should provide the information, 'from', 'to', 'mode', 'start_time', and 'end_time'. ")
-                    continue
-
-                source_poi = transport_i["from"]
-                target_poi = transport_i["to"]
-                start_time = transport_i["start_time"]
-                end_time = transport_i["end_time"]
-
-                
-                if transport_i['mode'] == "metro":
-                    try:
-                        tools_return = innercity_transport.goto(city=target_city, start=source_poi, end=target_poi, start_time=start_time, transport_type="metro", verbose=False)
-                    except:
-                        error_info.append(f"Unavailable Inner-City Transport information in {day_i+1}, from {source_poi} to {target_poi}, start_time {start_time}, transport_type metro")
-                        continue
-    
-                    total_price = 0
-                    for item in tools_return:
-                        total_price += item["cost"]
-                    if abs(transport_i["cost"] - total_price * symbolic_input["people_number"]) > .1:
-                        error_info.append(f"Incorrect cost infomation of innercity transport in day {day_i+1}, from {source_poi} to {target_poi}, metro. [cost = price * people_number]")
+    errors = []
+    required = {"from", "to", "mode", "start_time", "end_time", "cost"}
+    for day, day_plan in enumerate(plan_json["itinerary"], start=1):
+        for activity in day_plan["activities"]:
+            transfer = activity.get("transports")
+            if transfer == "empty" or transfer == []:
+                continue
+            if not isinstance(transfer, dict) or not required.issubset(transfer):
+                errors.append(f"Day {day}: provide from, to, mode, start_time, end_time and cost.")
+                continue
+            mode = transfer["mode"]
+            source = transfer["from"]
+            destination = transfer["to"]
+            description = f"Day {day}: {mode} from {source} to {destination}"
+            if mode not in ("walk", "taxi", "metro"):
+                errors.append(f"{description} is not a supported transport mode.")
+                continue
+            try:
+                route = transport.goto(
+                    city=city, start=source, end=destination,
+                    start_time=transfer["start_time"], transport_type=mode, verbose=False,
+                )
+            except Exception as error:
+                errors.append(f"{description} could not be checked: {error}")
+                continue
+            expected_legs = 3 if mode == "metro" else 1
+            if not isinstance(route, list) or len(route) != expected_legs:
+                errors.append(f"{description} is unavailable.")
+                continue
+            try:
+                unit_cost = sum(leg["cost"] for leg in route)
+                if mode == "metro":
+                    expected = unit_cost * symbolic_input["people_number"]
+                elif mode == "taxi":
+                    expected = unit_cost * math.ceil(symbolic_input["people_number"] / 4)
                 else:
-                    try:
-                        tools_return = innercity_transport.goto(city=target_city, start=source_poi, end=target_poi, start_time=start_time, transport_type=transport_i['mode'], verbose=False)
-                    except:
-                        error_info.append(f"Unavailable Inner-City Transport information in {day_i+1}, from {source_poi} to {target_poi}, start_time {start_time}, transport_type {transport_i['mode']}")
-                        continue
-                    if transport_i['mode'] == "taxi":
-                        real_cost = tools_return[0]["cost"] * math.ceil(symbolic_input["people_number"]/4)
-                    else:
-                        real_cost = 0
-                    if abs(transport_i["cost"] - real_cost) > .1:
-                        error_info.append(f"Incorrect cost infomation of innercity transport in day {day_i+1}, from {source_poi} to {target_poi}, {transport_i['mode']}. [cost = price * math.ceil(people_number/4)]")
-                
-                # print("passed")
+                    expected = 0
+                if not math.isclose(transfer["cost"], expected, rel_tol=0, abs_tol=0.1):
+                    errors.append(f"{description} should cost {expected}.")
+            except (KeyError, TypeError, ValueError):
+                errors.append(f"{description} has incomplete or invalid cost information.")
+    return errors
 
-    if verbose:
-        if len(error_info) == 0:
-            print("Innercity transport  passed!")
-        else:
-            print(error_info)
-            # print(table_statistics)
-    return error_info
 
 def time_compare_if_earlier_equal(time_1, time_2):
 
@@ -708,6 +695,9 @@ def time2real(time_str):
     return float(time_str.split(":")[0])*60 + float(time_str.split(":")[1])
 
 def collect_time_error(symbolic_input, plan_json, verbose=False): 
+    if _has_transport_lists(plan_json):
+        _, errors = checks.Is_time_correct(symbolic_input, plan_json, verbose=verbose)
+        return errors
     
 
         
@@ -749,7 +739,7 @@ def collect_time_error(symbolic_input, plan_json, verbose=False):
             if not "transports" in activity_i:
                 continue
 
-            if activity_i["transports"]!='empty':
+            if activity_i["transports"] not in ("empty", []):
                 transport_st_time = activity_i["transports"]["start_time"]
                 transport_ed_time = activity_i["transports"]["end_time"]
             
@@ -770,6 +760,9 @@ def collect_time_error(symbolic_input, plan_json, verbose=False):
 
 
 def collect_space_error(symbolic_input, plan_json, verbose=False): 
+    if _has_transport_lists(plan_json):
+        _, errors = checks.Is_space_correct(symbolic_input, plan_json, verbose=verbose)
+        return errors
     
     
     target_city = symbolic_input["target_city"]
@@ -835,7 +828,7 @@ def collect_space_error(symbolic_input, plan_json, verbose=False):
                     position_list.append(position_i)
                     continue
 
-                if (activity_i["transports"]=='empty'):
+                if activity_i["transports"] in ("empty", []):
                     error_info.append(f"There must be an innercity transport from {position_list[-1]} to {position_i}, in day {day_i+1}.")
                     position_list.append(position_i)
                     continue
@@ -938,7 +931,7 @@ def collect_commonsense_constraints_error(symbolic_input, plan_json, verbose=Fal
             error_info = func(symbolic_input, plan_json, verbose=verbose)
             # print(error_info)
         except Exception as e:
-            error_info = [f"Raise error in symoblic commonsense feedback, {str(func)}: {str(e)}"]
+            error_info = [f"Unable to evaluate {func.__name__}: {e}"]
 
         if len(error_info) > 0:
             succ_flag = False
@@ -963,105 +956,7 @@ def collect_commonsense_constraints_error(symbolic_input, plan_json, verbose=Fal
     
     
 def evaluate_commonsense_constraints(data_index, symbolic_input_dict, plan_json_dict, verbose=False):
-    # assert len(symbolic_input_list)==len(plan_json_list)
-
-    func_list = [Is_intercity_transport_correct, Is_attractions_correct, Is_hotels_correct, Is_restaurants_correct, Is_transport_correct, Is_time_correct, Is_space_correct]
-    total_correct = 0
-
-    individual_results = []
-    results_per_sample=[]
-
-
-    result_agg = pd.DataFrame(columns=['data_id'])
-    result_agg['data_id'] = data_index
-
-    individual_succ = 0
-
-    for ii, idx in tqdm(enumerate(data_index), total=len(data_index)):
-    # for i,(symbolic_input,plan_json) in enumerate(zip(symbolic_input_list,plan_json_list)):
-        
-
-
-        symbolic_input, plan_json = symbolic_input_dict[idx], plan_json_dict[idx]  
-        
-        if verbose:
-            print(symbolic_input)
-            print(plan_json)
-        
-        for func in func_list:
-
-            table_res, error_info = func(symbolic_input, plan_json, verbose=verbose)
-            for colum_i in table_res.columns:
-                if colum_i not in result_agg.columns:
-                    result_agg[colum_i] = 0
-
-                result_agg.loc[ii, colum_i] = table_res[colum_i].loc[0]
-
-            # print(info)
-        if result_agg.loc[ii][1:].sum() == 0:
-            individual_succ += 1
-                            
-
-    total_count=len(data_index)
-    micro_accuracy = 1. - result_agg.drop("data_id", axis=1).sum().sum() / (total_count * (result_agg.shape[1] - 1))
-    
-    macro_accuracy = individual_succ / total_count
-
-    return macro_accuracy*100, micro_accuracy*100, result_agg
-
-if __name__ == "__main__":
-    
-    
-    
-    # test_example=load_json_file("./example/query_53.json")
-    # test_plan=load_json_file("./example/plan_53.json")
-    # evaluate_commonsense_constraints([test_example], [test_plan])
-    
-    # exit(0)
-    
-    symbolic_input_list=[]
-    plan_json_list=[]
-
-    for i in range(1):
-        test_plan_path='./example/a_result.json'.format(i+1)
-        test_example_path='./example/a_query.json'.format(i+1)
-        test_example=load_json_file(test_example_path)
-        test_plan=load_json_file(test_plan_path)
-        symbolic_input_list.append(test_example)
-        plan_json_list.append(test_plan)
-    macro_accuracy, micro_accuracy, _ =evaluate_commonsense_constraints(symbolic_input_list,plan_json_list)
-    print('macro: {}%, micro: {}%'.format(macro_accuracy,micro_accuracy))
-
-    # test_plan_path='./example/plan_4.json'
-    # test_example_path='./example/query_4.json'
-    # test_example=load_json_file(test_example_path)
-    # test_plan=load_json_file(test_plan_path)
-
-    # print(Is_intercity_transport_correct(test_example,test_plan))
-    # print(Is_attractions_correct(test_example,test_plan))
-    # print(Is_hotels_correct(test_example,test_plan))
-    # print(Is_restaurants_correct(test_example,test_plan))
-    # print(Is_transport_correct(test_example,test_plan))
-    # print(Is_time_correct(test_example,test_plan))
-    # print(Is_space_correct(test_example,test_plan))
-
-    
-    # pass_flag = True
-
-    
-
-    # info_list = []
-    # for func_i in func_list:
-    #     flag, info = func_i(test_example,test_plan)
-
-    #     print(info)
-
-    #     pass_flag = pass_flag and flag
-    #     info_list.append(info)
-
-    # print("final result: ", pass_flag)
-    
-    # for item in info_list:
-    #     print(item)
-    # print(info_list)
-
+    """Use the same counters and per-query language as the official evaluator."""
+    return checks.evaluate_commonsense_constraints(
+        data_index, symbolic_input_dict, plan_json_dict, verbose=verbose
+    )

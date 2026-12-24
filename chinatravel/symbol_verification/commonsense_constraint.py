@@ -1,3 +1,4 @@
+import math
 import sys
 
 
@@ -467,6 +468,19 @@ def Is_intercity_transport_correct(symbolic_input, plan_json, verbose=False):
     return table_statistics, error_info
 
 
+def attraction_price_matches(price, expected):
+    """Allow floating-point noise well below one cent."""
+    if isinstance(price, bool):
+        return False
+    return math.isclose(price, expected, rel_tol=0.0, abs_tol=1e-6)
+
+
+def attraction_cost_matches(price, tickets, cost):
+    """Preserve the existing 0.1 yuan allowance including its boundary."""
+    difference = abs(price * tickets - cost)
+    return difference <= 0.1 or math.isclose(difference, 0.1, rel_tol=0.0, abs_tol=1e-9)
+
+
 def Is_attractions_correct(symbolic_input, plan_json, verbose=False):
     
     
@@ -534,7 +548,7 @@ def Is_attractions_correct(symbolic_input, plan_json, verbose=False):
             # 返回信息保证一致: price
             try: 
                 activity_i["price"]
-                if activity_i["price"] != select_attraction["price"].values[0]:
+                if not attraction_price_matches(activity_i["price"], select_attraction["price"].values[0]):
                     # return return_info(False, "Incorrect cost infomation of attraction [{}], cost: {} ".format(activity_i["position"], activity_i["cost"]))
                     table_statistics.loc[0,  'Incorrect price Information of attraction'] = 1
                     error_info.append("Incorrect price infomation of attraction [{}], price: {} ".format(activity_i["position"], activity_i["price"]))
@@ -547,7 +561,7 @@ def Is_attractions_correct(symbolic_input, plan_json, verbose=False):
             try: 
                 activity_i["tickets"]
                 activity_i["cost"]
-                if abs(activity_i["price"] * activity_i["tickets"] - activity_i["cost"]) > .1:
+                if not attraction_cost_matches(activity_i["price"], activity_i["tickets"], activity_i["cost"]):
                     table_statistics.loc[0,  'Incorrect cost Information of attraction'] = 1
                     error_info.append("Incorrect cost information of attraction [cost = price * tickets].")
                         
@@ -831,7 +845,9 @@ def Is_restaurants_correct(symbolic_input, plan_json, verbose=False):
     return table_statistics, error_info
 
 
-def Is_transport_correct(symbolic_input, plan_json, verbose=False): 
+def Is_transport_correct(symbolic_input, plan_json, verbose=False, *, transport_tool=None):
+    if transport_tool is None:
+        transport_tool = innercity_transport
     
 
     target_city = symbolic_input["target_city"]
@@ -878,7 +894,7 @@ def Is_transport_correct(symbolic_input, plan_json, verbose=False):
                 
                 if (len(transport_i)==3):
                     try:
-                        tools_return = innercity_transport.goto(city=target_city, start=source_poi, end=target_poi, start_time=start_time, transport_type="metro", verbose=False)
+                        tools_return = transport_tool.goto(city=target_city, start=source_poi, end=target_poi, start_time=start_time, transport_type="metro", verbose=False)
                     except:
                         table_statistics.loc[0] = [1, 1, 1]
                         error_info.append("GoTo error city [{}], start [{}], end [{}], start_time [{}], transport_type [metro]".format(target_city, source_poi, target_poi, start_time))
@@ -963,7 +979,7 @@ def Is_transport_correct(symbolic_input, plan_json, verbose=False):
                 elif len(transport_i)==1 and transport_i[0]["mode"] in ["walk", "taxi"]:
 
                     try:
-                        tools_return = innercity_transport.goto(city=target_city, start=source_poi, end=target_poi, start_time=start_time, transport_type=transport_i[0]["mode"], verbose=False)
+                        tools_return = transport_tool.goto(city=target_city, start=source_poi, end=target_poi, start_time=start_time, transport_type=transport_i[0]["mode"], verbose=False)
                         if not isinstance(tools_return, list) or len(tools_return) != 1:
                             table_statistics.loc[0] = [1, 1, 1]
                             error_info.append("Can not find a path of transport {} -> {}".format(source_poi, target_poi))
