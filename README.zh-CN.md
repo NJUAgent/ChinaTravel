@@ -396,7 +396,7 @@ fabiundstefan，包括 [Fabian Missbrenner](https://github.com/fabufab)，以负
 ## ✉️ 联系方式
 
 如有问题，请联系 [Jie-Jing Shao](mailto:shaojj@lamda.nju.edu.cn)、
-[Bo-Wen Zhang](mailto:221900200@smail.nju.edu.cn) 或
+[Bo-Wen Zhang](mailto:zhangbw@lamda.nju.edu.cn) 或
 [Xiao-Wen Yang](mailto:yangxw@lamda.nju.edu.cn)。
 
 ## 📌 引用

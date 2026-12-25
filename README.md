@@ -438,7 +438,7 @@ Third-party components retain their respective licenses.
 ## ✉️ Contact
 
 For questions, contact [Jie-Jing Shao](mailto:shaojj@lamda.nju.edu.cn),
-[Bo-Wen Zhang](mailto:221900200@smail.nju.edu.cn), or
+[Bo-Wen Zhang](mailto:zhangbw@lamda.nju.edu.cn), or
 [Xiao-Wen Yang](mailto:yangxw@lamda.nju.edu.cn).
 
 ## 📌 Citation
