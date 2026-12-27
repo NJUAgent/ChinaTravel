@@ -17,9 +17,24 @@ from tqdm import tqdm
 import pandas as pd
 
 import json
+import math
 import jsonschema
 from jsonschema import validate
-from jsonschema.validators import validator_for
+from jsonschema.validators import extend, validator_for
+
+
+def _finite_number_validator(schema):
+    """Accept only actual numeric values: Python treats NaN and Infinity as numbers."""
+    base = validator_for(schema)
+
+    def is_finite_number(checker, value):
+        return base.TYPE_CHECKER.is_type(value, "number") and not (
+            isinstance(value, float) and not math.isfinite(value)
+        )
+
+    return extend(
+        base, type_checker=base.TYPE_CHECKER.redefine("number", is_finite_number)
+    )
 
 def validate_json(json_data, schema):
     try:
@@ -35,7 +50,7 @@ def evaluate_schema_constraints(data_index, plan_json_dict, schema):
     total_correct = 0
     result_agg = pd.DataFrame(columns=['data_id', "schema"])
     result_agg['data_id'] = data_index
-    validator_class = validator_for(schema)
+    validator_class = _finite_number_validator(schema)
     validator_class.check_schema(schema)
     validator = validator_class(schema)
 

@@ -4,12 +4,16 @@ import argparse
 import hashlib
 import json
 import os
+from http.client import HTTPException
 from pathlib import Path
+import random
 import re
 import runpy
 import sys
 import tempfile
+import time
 import traceback
+from urllib.error import HTTPError
 from urllib.request import ProxyHandler, Request, build_opener
 from unittest.mock import patch
 
@@ -20,6 +24,14 @@ from chinatravel.agent.llms import AbstractLLM
 from chinatravel.data import load_datasets
 
 
+RETRIES = 3
+MAX_RETRY_WAIT = 60
+
+
+class ModelServerError(RuntimeError):
+    """The model server gave no usable response, so the query has no result."""
+
+
 class QwenBaseline(AbstractLLM):
     def __init__(self, tokenizer, endpoint):
         super().__init__()
@@ -27,6 +39,41 @@ class QwenBaseline(AbstractLLM):
         self.tokenizer = tokenizer
         self.endpoint = endpoint.rstrip("/")
         self.opener = build_opener(ProxyHandler({}))
+        self.agent = None
+
+    def _complete(self, request):
+        """Return (text, output tokens), retrying only transient server failures."""
+        started = time.time()
+        for attempt in range(RETRIES + 1):
+            attempt_started = time.time()
+            wait = min(MAX_RETRY_WAIT, 5 * 2**attempt) * random.uniform(0.5, 1)
+            try:
+                with self.opener.open(request, timeout=300) as response:
+                    completion = json.load(response)
+                text = completion["choices"][0]["text"]
+                tokens = completion["usage"]["completion_tokens"]
+                if not isinstance(text, str) or not isinstance(tokens, int):
+                    raise ValueError("Incomplete completion response")
+            except HTTPError as error:
+                if error.code not in (408, 429) and error.code < 500:
+                    raise ModelServerError(f"Request rejected: {error}") from error
+                failure = error
+                retry_after = (error.headers or {}).get("Retry-After") or ""
+                if retry_after.isdigit():
+                    wait = min(MAX_RETRY_WAIT, max(wait, int(retry_after)))
+            except (OSError, HTTPException, ValueError, LookupError, TypeError) as error:
+                failure = error
+            else:
+                # Failed attempts must not use up the planner's search time.
+                lost = attempt_started - started
+                if attempt and hasattr(self.agent, "time_before_search"):
+                    self.agent.time_before_search += lost
+                    self.agent.llm_inference_time_count -= lost
+                return text, tokens
+            print(f"Model request attempt {attempt + 1}/{RETRIES + 1} failed: {failure!r}", file=sys.__stderr__)
+            if attempt < RETRIES:
+                time.sleep(wait)
+        raise ModelServerError(f"No usable response after {RETRIES + 1} attempts: {failure!r}") from failure
 
     def _get_response(self, messages, one_line, json_mode):
         from json_repair import repair_json
@@ -49,10 +96,8 @@ class QwenBaseline(AbstractLLM):
             ).encode(),
             headers={"Content-Type": "application/json"},
         )
-        with self.opener.open(request, timeout=300) as response:
-            completion = json.load(response)
-        self.output_token_count += completion["usage"]["completion_tokens"]
-        content = completion["choices"][0]["text"]
+        content, output_tokens = self._complete(request)
+        self.output_token_count += output_tokens
         thought = re.match(r"<think>\n(.+)</think>\n\n", content, flags=re.DOTALL)
         content = content[thought.end():] if thought else content.strip()
         try:
@@ -132,11 +177,15 @@ def main():
         kwargs["project_root_path"] = str(output)
         instance = original_runtime(*positional, **kwargs)
         original_run = instance.agent.run
+        model.agent = instance.agent
 
         def run(query, *run_positional, **run_kwargs):
             stdout, stderr = sys.stdout, sys.stderr
             try:
                 return original_run(query, *run_positional, **run_kwargs)
+            except ModelServerError as error:
+                print(f"{query['uid']}: {error}. No result saved; rerun with --skip 1.", file=stderr)
+                raise
             except (KeyError, ValueError, TypeError, IndexError, AttributeError) as error:
                 traceback.print_exc(file=stderr)
                 return False, {
