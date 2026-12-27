@@ -1,0 +1,108 @@
+{
+  "runs": {
+    "easy-default": {
+      "split": "easy",
+      "method": "LLMNeSy_Qwen3-8B",
+      "count": 300,
+      "file": "easy-default.jsonl",
+      "sha256": "477dddbe5d883570fde6b276137a3562b142e11e869c2b4c52994349ad94744b"
+    },
+    "easy-oracle": {
+      "split": "easy",
+      "method": "LLMNeSy_Qwen3-8B_oracletranslation",
+      "count": 300,
+      "file": "easy-oracle.jsonl",
+      "sha256": "080c49818cabab6affb269ab533af9c005e9b238d14fa020b7952f5795318c69"
+    },
+    "human-default": {
+      "split": "human",
+      "method": "LLMNeSy_Qwen3-8B",
+      "count": 154,
+      "file": "human-default.jsonl",
+      "sha256": "69f60945c22415b7478d6f05d10596cc5405dbec3d1db4024aafdb5bc8bdf66d"
+    },
+    "human-oracle": {
+      "split": "human",
+      "method": "LLMNeSy_Qwen3-8B_oracletranslation",
+      "count": 154,
+      "file": "human-oracle.jsonl",
+      "sha256": "8594027987db6ec1c13db18761f8190fe873377910bcb5db0daad9b44c831dc2"
+    }
+  },
+  "datasets": {
+    "easy": {
+      "agent": "LLMNeSy",
+      "split": "easy",
+      "language": "zh",
+      "query_count": 300,
+      "oracle_translation_during_generation": [
+        false,
+        true
+      ],
+      "model": "Qwen3-8B",
+      "weight_directory": "chinatravel/local_llm/Qwen3-8B",
+      "vllm": "0.8.5",
+      "transformers": "4.51.3",
+      "torch": "2.6.0",
+      "temperature": 0.6,
+      "top_p": 0.95,
+      "top_k": 20,
+      "enable_thinking": true,
+      "max_output_tokens": 4096,
+      "max_model_len": 8192,
+      "gpu_memory_utilization": 0.95,
+      "enable_prefix_caching": false,
+      "gpus": [
+        3,
+        4,
+        5
+      ],
+      "client_concurrency_per_gpu": 12,
+      "result_directory": "results/",
+      "scoring_directory": "eval_res/splits_easy/",
+      "code": "9f3d6fe464435f64155760ad9f924a394fa6166b",
+      "query_revision": "fb8e7dc906a3eaa6d6676ae91d9c5f208028ca9d",
+      "sandbox_revision": "2a59328eccab17df86e5201f2d238ddede7f2b5f",
+      "easy_csv_sha256": "cb0b7940defa8a9b260bac12bee3fb3254678883b40371c3ca8f33c5f37153e3"
+    },
+    "human": {
+      "agent": "LLMNeSy",
+      "split": "human",
+      "language": "zh",
+      "query_count": 154,
+      "oracle_translation_during_generation": [
+        false,
+        true
+      ],
+      "model": "Qwen3-8B",
+      "weight_directory": "chinatravel/local_llm/Qwen3-8B",
+      "vllm": "0.8.5",
+      "transformers": "4.51.3",
+      "torch": "2.6.0",
+      "temperature": 0.6,
+      "top_p": 0.95,
+      "top_k": 20,
+      "enable_thinking": true,
+      "max_output_tokens": 4096,
+      "max_model_len": 8192,
+      "gpu_memory_utilization": 0.95,
+      "enable_prefix_caching": false,
+      "gpus": [
+        6,
+        7
+      ],
+      "client_concurrency_per_gpu": 12,
+      "result_directory": "results/",
+      "scoring_directory": "eval_res/splits_human/",
+      "code": "9f3d6fe464435f64155760ad9f924a394fa6166b",
+      "query_revision": "fb8e7dc906a3eaa6d6676ae91d9c5f208028ca9d",
+      "sandbox_revision": "2a59328eccab17df86e5201f2d238ddede7f2b5f",
+      "human_csv_sha256": "2f0d61e37665a345bd428732ace6e1ce9d6de2af8d292047bcf5cc1c4f9cfc78"
+    }
+  },
+  "weights": {
+    "source": "https://huggingface.co/Qwen/Qwen3-8B",
+    "revision": "b968826d9c46dd6066d109eabc6255188de91218"
+  },
+  "sandbox_zh_sha256": "73d8cc9a310d565975254e1feac043bdb325ed0bd66fea93898a6b62e6be4505"
+}
