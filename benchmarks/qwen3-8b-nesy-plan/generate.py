@@ -1,0 +1,164 @@
+"""Invoke run_exp.py with the archived Qwen3-8B request policy."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import sys
+import tempfile
+import traceback
+from urllib.request import ProxyHandler, Request, build_opener
+from unittest.mock import patch
+
+from recheck import BUNDLE, ROOT, verify_sandbox
+
+from chinatravel.agent import load_model
+from chinatravel.agent.llms import AbstractLLM
+from chinatravel.data import load_datasets
+
+
+class QwenBaseline(AbstractLLM):
+    def __init__(self, tokenizer, endpoint):
+        super().__init__()
+        self.name = "Qwen3-8B"
+        self.tokenizer = tokenizer
+        self.endpoint = endpoint.rstrip("/")
+        self.opener = build_opener(ProxyHandler({}))
+
+    def _get_response(self, messages, one_line, json_mode):
+        from json_repair import repair_json
+
+        prompt = self.tokenizer.apply_chat_template(
+            messages, tokenize=False, add_generation_prompt=True, enable_thinking=True
+        )
+        length = len(self.tokenizer(prompt)["input_ids"])
+        self.input_token_count += length
+        self.input_token_maxx = max(self.input_token_maxx, length)
+        if length >= 8192:
+            return str({"error": "Input prompt is longer than 8192 tokens."})
+        request = Request(
+            self.endpoint + "/v1/completions",
+            data=json.dumps(
+                {
+                    "model": self.name, "prompt": prompt, "max_tokens": min(4096, 8192 - length),
+                    "temperature": 0.6, "top_p": 0.95, "top_k": 20,
+                }
+            ).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        with self.opener.open(request, timeout=300) as response:
+            completion = json.load(response)
+        self.output_token_count += completion["usage"]["completion_tokens"]
+        content = completion["choices"][0]["text"]
+        thought = re.match(r"<think>\n(.+)</think>\n\n", content, flags=re.DOTALL)
+        content = content[thought.end():] if thought else content.strip()
+        try:
+            if json_mode:
+                return repair_json(content, ensure_ascii=False)
+            return content.split("\n")[0] if one_line else content
+        except Exception:
+            return '{"error": "Request with specific format failed, please try again."}'
+
+
+def atomic_save(json_data, file_path):
+    target = Path(file_path)
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=target.parent, prefix=f".{target.name}.", delete=False
+    ) as stream:
+        temporary = Path(stream.name)
+        try:
+            json.dump(json_data, stream, ensure_ascii=False, indent=4, cls=load_datasets.NpEncoder)
+            stream.flush()
+            os.fsync(stream.fileno())
+            temporary.replace(target)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def main():
+    from datasets import load_dataset
+    from transformers import AutoTokenizer
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--query-dir", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--model-dir", type=Path, required=True)
+    parser.add_argument("--endpoint", required=True)
+    parser.add_argument("--shard", type=int, default=0)
+    parser.add_argument("--shards", type=int, default=1)
+    parser.add_argument("run_exp_args", nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    argv = args.run_exp_args
+    if argv and argv[0] == "--":
+        argv = argv[1:]
+    run_parser = argparse.ArgumentParser(add_help=False)
+    run_parser.add_argument("--splits", choices=("easy", "human"), required=True)
+    run_parser.add_argument("--agent", choices=("LLMNeSy",), required=True)
+    run_parser.add_argument("--llm", choices=("Qwen3-8B",), required=True)
+    run_parser.add_argument("--lang", choices=("zh",), default="zh")
+    run_parser.add_argument("--oracle_translation", action="store_true")
+    run_parser.add_argument("--index")
+    run_parser.add_argument("--skip", type=int, choices=(0, 1), default=0)
+    run_args = run_parser.parse_args(argv)
+    split = run_args.splits
+    if not 0 <= args.shard < args.shards:
+        parser.error("Expected 0 <= shard < shards")
+
+    manifest = json.loads((BUNDLE / "manifest.json").read_text())
+    hashes = json.loads((BUNDLE / manifest["sandbox_zh_file_manifest"]).read_text())
+    verify_sandbox(ROOT / "chinatravel/environment/database", hashes)
+    csv = args.query_dir.resolve() / f"{split}.csv"
+    if hashlib.sha256(csv.read_bytes()).hexdigest() != manifest["datasets"][split][f"{split}_csv_sha256"]:
+        raise ValueError("Query CSV SHA-256 mismatch")
+    records = load_dataset("csv", data_files=str(csv), split="train").to_list()
+    expected = set((ROOT / f"chinatravel/evaluation/default_splits/{split}.txt").read_text().splitlines())
+    if len(records) != len(expected) or {record["uid"] for record in records} != expected:
+        raise ValueError("Unexpected query UIDs")
+    shard = records[args.shard::args.shards]
+    if run_args.index and run_args.index not in {record["uid"] for record in shard}:
+        parser.error("Index must belong to the selected shard")
+
+    output = args.output_dir.resolve()
+    model = QwenBaseline(AutoTokenizer.from_pretrained(str(args.model_dir.resolve())), args.endpoint)
+    original_runtime = load_model.create_agent_runtime
+    # Prepare shared directories before workers enter the planner's cache setup.
+    for name in ("LLMNeSy_Qwen3-8B", "LLMNeSy_Qwen3-8B_oracletranslation", "translation_Qwen3-8B_reflect"):
+        (output / "cache" / name).mkdir(parents=True, exist_ok=True)
+
+    def runtime(*positional, **kwargs):
+        kwargs["project_root_path"] = str(output)
+        instance = original_runtime(*positional, **kwargs)
+        original_run = instance.agent.run
+
+        def run(query, *run_positional, **run_kwargs):
+            stdout, stderr = sys.stdout, sys.stderr
+            try:
+                return original_run(query, *run_positional, **run_kwargs)
+            except (KeyError, ValueError, TypeError, IndexError, AttributeError) as error:
+                traceback.print_exc(file=stderr)
+                return False, {
+                    "uid": query["uid"], "status": "skipped", "error_type": type(error).__name__,
+                    "error_info": str(error), "all_constraints_pass": 0,
+                }
+            finally:
+                sys.stdout, sys.stderr = stdout, stderr
+
+        instance.agent.run = run
+        return instance
+
+    os.chdir(ROOT)
+    with (
+        patch.object(load_model, "init_llm", return_value=model),
+        patch.object(load_model, "create_agent_runtime", side_effect=runtime),
+        patch.object(load_datasets, "_read_huggingface_split", return_value=shard),
+        patch.object(load_datasets, "save_json_file", side_effect=atomic_save),
+        patch.object(sys, "argv", ["run_exp.py", *argv]),
+    ):
+        runpy.run_path(str(ROOT / "run_exp.py"), run_name="__main__")
+
+
+if __name__ == "__main__":
+    main()

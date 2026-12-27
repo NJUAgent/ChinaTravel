@@ -109,3 +109,108 @@ error if the all-pass count differs from the manifest. The four JSONL
 files contain all 908 result records. Rechecking does not require model
 inference. Regenerating plans is a separate experiment and can produce
 different outcomes under stochastic sampling.
+
+## Regenerate plans with the archived inference policy
+
+The generation code in the manifest identifies the agent revision. The
+historical LLMNeSy entry point before the runtime refactor used an 8,192-token
+context. The adapter in this directory reproduces the archived run's request policy
+using the HTTP serving setup.
+
+Use a separate Python 3.12 inference environment. On a CUDA-compatible host,
+install the benchmark dependencies and the pinned backend:
+
+```bash
+python3.12 -m venv .venv-qwen3-bench
+uv pip install --python .venv-qwen3-bench/bin/python -r requirements.txt \
+  'vllm==0.8.5' 'torch==2.6.0' 'transformers==4.51.3' \
+  'pyarrow==19.0.1' 'huggingface-hub==0.36.2'
+export BENCHMARK_PYTHON="$PWD/.venv-qwen3-bench/bin/python"
+```
+
+Use the pinned model weights from the manifest and the same query and sandbox
+revisions as the recheck above. Run one server per GPU, for example:
+
+```bash
+bench=benchmarks/qwen3-8b-nesy-plan
+model="$PWD/chinatravel/local_llm/Qwen3-8B"
+bash "$bench/serve.sh" 3 18343 "$model"
+```
+
+The script launches vLLM 0.8.5 with one BF16 replica, an 8,192-token context,
+0.95 GPU memory utilization, prefix caching disabled and vLLM generation
+defaults. It uses the raw completions endpoint, with no server reasoning
+parser or JSON schema decoding enabled. From another shell, from the repository root:
+
+```bash
+export BENCHMARK_PYTHON="$PWD/.venv-qwen3-bench/bin/python"
+export CUDA_VISIBLE_DEVICES="" HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
+export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 SETUPTOOLS_USE_DISTUTILS=local
+export TOKENIZERS_PARALLELISM=false PYTHONUNBUFFERED=1
+bench=benchmarks/qwen3-8b-nesy-plan
+model="$PWD/chinatravel/local_llm/Qwen3-8B"
+"$BENCHMARK_PYTHON" "$bench/generate.py" \
+  --query-dir /path/to/pinned/ChinaTravel \
+  --model-dir "$model" --endpoint http://127.0.0.1:18343 \
+  --output-dir artifacts/regenerate/qwen3-8b/easy \
+  -- --splits easy --agent LLMNeSy --llm Qwen3-8B --lang zh --skip 1
+```
+
+Arguments after `--` are passed to `run_exp.py` under the benchmark adapter.
+Add `--oracle_translation` there for Oracle, or select `--splits human` and
+a separate output directory for human. For an individual query, add
+`--index UID` after `--`. The generated results stay under the output
+directory, separate from the frozen archive.
+
+To reproduce the archived batching, use GPU IDs `(3 4 5)` for easy or
+`(6 7)` for human on the original host, or equivalent available GPUs. Start
+the server on port `18340 + GPU_ID` for each card. Run six workers per
+variant per card, with nonoverlapping shards over the official CSV order.
+For example, after starting the easy servers and exporting the worker
+environment above:
+
+```bash
+gpus=(3 4 5)  # Use (6 7) for human and set split=human.
+split=easy
+query_dir=/path/to/pinned/ChinaTravel
+out="$PWD/artifacts/regenerate/qwen3-8b/$split"
+mkdir -p "$out/logs"
+workers=()
+for slot in "${!gpus[@]}"; do
+  gpu="${gpus[$slot]}"
+  for mode in default oracle; do
+    flags=()
+    if [[ "$mode" == oracle ]]; then flags+=(--oracle_translation); fi
+    for ((worker=0; worker<6; worker++)); do
+      shard=$((worker * ${#gpus[@]} + slot))
+      CUDA_VISIBLE_DEVICES="" "$BENCHMARK_PYTHON" "$bench/generate.py" \
+        --query-dir "$query_dir" --model-dir "$model" \
+        --endpoint "http://127.0.0.1:$((18340 + gpu))" --output-dir "$out" \
+        --shard "$shard" --shards "$((6 * ${#gpus[@]}))" \
+        -- --splits "$split" --agent LLMNeSy --llm Qwen3-8B --lang zh --skip 1 "${flags[@]}" \
+        >> "$out/logs/$mode-shard-$shard.log" 2>&1 &
+      workers+=("$!")
+    done
+  done
+done
+status=0
+for pid in "${workers[@]}"; do wait "$pid" || status=1; done
+test "$status" -eq 0
+```
+
+Use a fresh output directory for an independent repeat. `--skip 1` resumes
+a run from saved results and the translation cache. The adapter preserves
+isolated planner errors as skipped results. Transport failures surface to the
+worker log.
+
+The adapter renders the tokenizer's chat template with thinking enabled,
+then uses raw completions for both translation and search. Sampling uses
+temperature 0.6, top-p 0.95 and top-k 20. A locally accepted request receives
+`min(4096, 8192 - prompt_tokens)` output tokens. Prompt lengths are recorded
+before local rejection. The client removes the initial thinking block and
+applies `json_repair` when JSON is requested. It sends no
+`response_format=json_object` field. The repository's generic chat client
+would ask the server for JSON mode, so plain `run_exp.py` with that client
+does not reproduce the archived generation path. Omitting the generic
+client's token limit and setting a server cap addresses length budgeting
+only. The commands above use the archived client policy directly.
