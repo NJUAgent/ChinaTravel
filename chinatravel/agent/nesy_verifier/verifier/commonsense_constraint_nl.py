@@ -372,6 +372,20 @@ def collect_attractions_error(symbolic_input, plan_json, verbose=False):
     return error_info
     
 
+def collect_header_error(symbolic_input, plan_json, verbose=False):
+    if not isinstance(plan_json, dict) or not isinstance(plan_json.get("itinerary"), list):
+        return ["Format Error. Please strictly follow the instructions in the prompt."]
+
+    error_info = []
+    for key in ("start_city", "target_city"):
+        if checks._city_index(plan_json.get(key)) != checks._city_index(symbolic_input[key]):
+            error_info.append(f"The {key} of the plan should be {symbolic_input[key]}, not {plan_json.get(key)}.")
+    days = [day.get("day") if isinstance(day, dict) else None for day in plan_json["itinerary"]]
+    if days != list(range(1, len(days) + 1)):
+        error_info.append(f"The itinerary days should be numbered from 1 in order, not {days}.")
+    return error_info
+
+
 def collect_hotels_error(symbolic_input, plan_json, verbose=False): 
     lang = checks._infer_lang(symbolic_input)
     if symbolic_input.get("target_city") not in CITY_NAMES[lang]:
@@ -438,12 +452,15 @@ def collect_hotels_error(symbolic_input, plan_json, verbose=False):
                 error_info.append(f"The accommodation activity, {activity_i['position']} in day {day_i+1}, shoud provide the room_type information. The room type should be an integer, equaling to the num_bed information of the selected accommodation.")
 
             
+            rooms = activity_i.get("rooms")
+            if rooms is not None and not checks.has_enough_rooms(symbolic_input, rooms):
+                error_info.append(f"Incorrect rooms information of accommodation activity, {activity_i['position']} in day {day_i+1}. The number of rooms should be an integer of at least {checks.minimum_rooms(symbolic_input)}.")
+
             try:
                 activity_i["rooms"]
                 if abs(activity_i["rooms"] * activity_i["price"] - activity_i["cost"]) > .1:
                     error_info.append("Incorrect cost information of accommodation. [cost = price * rooms]")
             except: 
-                table_statistics.loc[0,  'Incorrect cost Information of Accommodation'] = 1
                 error_info.append("Cost and rooms information should be provided. [cost = price * rooms]")
             
 
@@ -516,7 +533,6 @@ def collect_restaurants_error(symbolic_input, plan_json, verbose=False):
                 try:
                     activity_i["price"]
                     if activity_i["price"] != 0:
-                        table_statistics.loc[0,  'Incorrect price Information of Restruants'] = 1
                         error_info.append(f"Have breakfast at hotel in day {day_i+1}, price should be 0")
                 except: 
                     error_info.append(f"The breakfast activity, {activity_i['position']} in day {day_i+1}, shoud provide the price information. If you have breakfast at hotel, the price is 0.")
@@ -922,7 +938,7 @@ def collect_type_error(symbolic_input, plan_json, verbose=False):
 def collect_commonsense_constraints_error(symbolic_input, plan_json, verbose=False):
     
 
-    func_list = [collect_type_error, collect_intercity_transport_error, collect_attractions_error, collect_hotels_error, collect_restaurants_error, collect_transport_error, collect_time_error, collect_space_error]
+    func_list = [collect_header_error, collect_type_error, collect_intercity_transport_error, collect_attractions_error, collect_hotels_error, collect_restaurants_error, collect_transport_error, collect_time_error, collect_space_error]
     
     succ_flag = True
     error_list = []

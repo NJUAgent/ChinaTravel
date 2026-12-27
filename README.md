@@ -261,6 +261,8 @@ Results are written under `results/<method>/`.
 
 ## 📊 Evaluation
 
+See the [Qwen3-8B NeSy-Plan leaderboard baseline](benchmarks/qwen3-8b-nesy-plan/README.md) for archived plans, scores, efficiency metrics and recheck instructions.
+
 Evaluate a generated result directory with the same language as the query and
 sandbox data:
 

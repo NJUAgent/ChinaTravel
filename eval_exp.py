@@ -103,11 +103,13 @@ if __name__ == "__main__":
     from chinatravel.evaluation.commonsense_constraint import (
         evaluate_commonsense_constraints,
     )
+    from chinatravel.evaluation.efficiency import save_efficiency_metrics
     from chinatravel.evaluation.hard_constraint import evaluate_hard_constraints_v2
     from chinatravel.evaluation.preference import evaluate_preference_v2
     from chinatravel.evaluation.schema_constraint import evaluate_schema_constraints
     from chinatravel.evaluation.utils import load_json_file
 
+    args.oracle_translation = True  # The evaluator needs the published constraints.
     query_index, query_data = load_query(args)
     method_list, result_data = load_result(args, query_index)
 
@@ -138,6 +140,11 @@ if __name__ == "__main__":
 
         if not os.path.exists("eval_res/splits_{}/{}/".format(args.splits, method)):
             os.makedirs("eval_res/splits_{}/{}/".format(args.splits, method))
+
+        save_efficiency_metrics(
+            os.path.join("eval_res", f"splits_{args.splits}", method),
+            query_index, query_data, result_data[method],
+        )
 
         schema_rate, schema_result_agg, schema_pass_id = evaluate_schema_constraints(
             query_index, result_data[method], schema=schema

@@ -1,4 +1,5 @@
 import math
+import re
 import sys
 
 
@@ -94,6 +95,14 @@ def return_info_test(flag, info):
     return flag
 
 
+def _city_index(name):
+    """Identify a supported city by either its Chinese or its English name."""
+    for names in CITY_NAMES.values():
+        if name in names:
+            return names.index(name)
+    return name
+
+
 def Is_activity_grounded(symbolic_input, plan_json, verbose=False):
 
     table_statistics = pd.DataFrame(columns=['Invalid or ungrounded activity entity'])
@@ -118,8 +127,18 @@ def Is_activity_grounded(symbolic_input, plan_json, verbose=False):
         error_info.append("Itinerary must be a non-empty list.")
         return table_statistics, error_info
 
+    for key in ("start_city", "target_city"):
+        if _city_index(plan_json.get(key)) != _city_index(symbolic_input[key]):
+            table_statistics.loc[0, 'Invalid or ungrounded activity entity'] = 1
+            error_info.append("Plan {} [{}] does not match the query [{}].".format(key, plan_json.get(key), symbolic_input[key]))
+
     last_day_idx = len(plan) - 1
     for day_idx, day_plan_i in enumerate(plan):
+        day_number = day_plan_i.get("day") if isinstance(day_plan_i, dict) else None
+        if day_number != day_idx + 1:
+            table_statistics.loc[0, 'Invalid or ungrounded activity entity'] = 1
+            error_info.append("Itinerary days must be numbered from 1 in order, expected {}, got {}.".format(day_idx + 1, day_number))
+
         activities = day_plan_i.get("activities", []) if isinstance(day_plan_i, dict) else []
         if not isinstance(activities, list):
             table_statistics.loc[0, 'Invalid or ungrounded activity entity'] = 1
@@ -586,6 +605,27 @@ def Is_attractions_correct(symbolic_input, plan_json, verbose=False):
     return table_statistics, error_info
 
 
+def minimum_rooms(symbolic_input):
+    """Return the fewest rooms an accommodation activity may book.
+
+    room_type is the number of beds per room. Type 1 covers both single-bed and
+    king-bed rooms, so either type can hold two people. When the query fixes
+    the room count, its hard constraint decides whether that count is met. A
+    count that is only one alternative of an "or" rule does not fix it.
+    """
+    for rule in symbolic_input.get("hard_logic_py") or []:
+        if "room_count(" in rule and not re.search(r"\bor\b", rule):
+            return 1
+    return max(1, math.ceil(symbolic_input["people_number"] / 2))
+
+
+def has_enough_rooms(symbolic_input, rooms):
+    """Accept whole numbers, including 2.0, that reach the minimum."""
+    if isinstance(rooms, bool) or not isinstance(rooms, (int, float)):
+        return False
+    return rooms % 1 == 0 and rooms >= minimum_rooms(symbolic_input)
+
+
 def Is_hotels_correct(symbolic_input, plan_json, verbose=False): 
 
     target_city = symbolic_input["target_city"]
@@ -655,6 +695,11 @@ def Is_hotels_correct(symbolic_input, plan_json, verbose=False):
             except: 
                 table_statistics.loc[0,  'Incorrect Information of Accommodation on price or room type'] = 1
                 error_info.append("Room information should be provided")
+
+            rooms = activity_i.get("rooms")
+            if rooms is not None and not has_enough_rooms(symbolic_input, rooms):
+                table_statistics.loc[0,  'Incorrect Information of Accommodation on price or room type'] = 1
+                error_info.append("Too few rooms for the travelers in accommodation [{}], rooms: {}.".format(activity_i["position"], rooms))
             
             try:
                 activity_i["rooms"]
