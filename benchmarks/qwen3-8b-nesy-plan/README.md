@@ -117,8 +117,9 @@ historical LLMNeSy entry point before the runtime refactor used an 8,192-token
 context. The adapter in this directory reproduces the archived run's request policy
 using the HTTP serving setup.
 
-Use a separate Python 3.12 inference environment. On a CUDA-compatible host,
-install the benchmark dependencies and the pinned backend:
+Use a separate Python 3.12 inference environment on a CUDA-compatible host.
+[Install uv](https://docs.astral.sh/uv/getting-started/installation/) first,
+then install the benchmark dependencies and the pinned backend:
 
 ```bash
 python3.12 -m venv .venv-qwen3-bench
@@ -128,8 +129,16 @@ uv pip install --python .venv-qwen3-bench/bin/python -r requirements.txt \
 export BENCHMARK_PYTHON="$PWD/.venv-qwen3-bench/bin/python"
 ```
 
-Use the pinned model weights from the manifest and the same query and sandbox
-revisions as the recheck above. Run one server per GPU, for example:
+Download the model weights at the revision pinned in the manifest:
+
+```bash
+.venv-qwen3-bench/bin/hf download Qwen/Qwen3-8B \
+  --revision b968826d9c46dd6066d109eabc6255188de91218 \
+  --local-dir chinatravel/local_llm/Qwen3-8B
+```
+
+Use the same query and sandbox revisions as the recheck above. Run one server
+per GPU, for example:
 
 ```bash
 bench=benchmarks/qwen3-8b-nesy-plan
@@ -198,10 +207,12 @@ for pid in "${workers[@]}"; do wait "$pid" || status=1; done
 test "$status" -eq 0
 ```
 
-Use a fresh output directory for an independent repeat. `--skip 1` resumes
-a run from saved results and the translation cache. The adapter preserves
-isolated planner errors as skipped results. Transport failures surface to the
-worker log.
+Use a fresh output directory for an independent repeat. If a server failure or
+timeout interrupts a model call, the affected worker logs the error and exits
+without saving a result for the current query. Restore the server and rerun
+the same command. With `--skip 1`, it keeps saved results, reuses cached
+translations and continues with the remaining queries. Isolated planner errors
+are saved as skipped results, so a resumed run does not retry them.
 
 The adapter renders the tokenizer's chat template with thinking enabled,
 then uses raw completions for both translation and search. Sampling uses
