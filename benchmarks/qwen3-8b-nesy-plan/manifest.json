@@ -65,9 +65,9 @@
       "result_directory": "results/",
       "scoring_directory": "eval_res/splits_easy/",
       "code": "9f3d6fe464435f64155760ad9f924a394fa6166b",
-      "query_revision": "fb8e7dc906a3eaa6d6676ae91d9c5f208028ca9d",
-      "sandbox_revision": "2a59328eccab17df86e5201f2d238ddede7f2b5f",
-      "easy_csv_sha256": "cb0b7940defa8a9b260bac12bee3fb3254678883b40371c3ca8f33c5f37153e3"
+      "query_revision": "a52ee096296013f51292a6cb4dc46828f3ec438e",
+      "sandbox_revision": "f03cc343e84a74d4e3505d78fbacb5a54faff701",
+      "easy_csv_sha256": "ae30a343e06828a69f8394d0b775dc37a9407f12b98de84421e5bff7cf5c6c16"
     },
     "human": {
       "agent": "LLMNeSy",
@@ -99,16 +99,16 @@
       "result_directory": "results/",
       "scoring_directory": "eval_res/splits_human/",
       "code": "9f3d6fe464435f64155760ad9f924a394fa6166b",
-      "query_revision": "fb8e7dc906a3eaa6d6676ae91d9c5f208028ca9d",
-      "sandbox_revision": "2a59328eccab17df86e5201f2d238ddede7f2b5f",
-      "human_csv_sha256": "2f0d61e37665a345bd428732ace6e1ce9d6de2af8d292047bcf5cc1c4f9cfc78"
+      "query_revision": "a52ee096296013f51292a6cb4dc46828f3ec438e",
+      "sandbox_revision": "f03cc343e84a74d4e3505d78fbacb5a54faff701",
+      "human_csv_sha256": "005db358dff8af1eaf3f46decdf22d3f1dafdb9cb2ac6531252a4ce1a6afc13e"
     }
   },
   "weights": {
     "source": "https://huggingface.co/Qwen/Qwen3-8B",
     "revision": "b968826d9c46dd6066d109eabc6255188de91218"
   },
-  "sandbox_zh_sha256": "73d8cc9a310d565975254e1feac043bdb325ed0bd66fea93898a6b62e6be4505",
+  "sandbox_zh_sha256": "a71f4c94831b1e4070bf339b009d084b4509955ecaf3ce755028dcda29373875",
   "sandbox_zh_file_manifest": "sandbox-zh-files.json",
   "request_context_policy": {
     "prompt_rejected_at_or_above_tokens": 8192,

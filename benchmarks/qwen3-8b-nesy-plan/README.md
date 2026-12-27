@@ -88,9 +88,9 @@ descriptive for this configuration and do not rank the leaderboard.
 ## Recheck the archived results
 
 Install the project dependencies and the Chinese sandbox from
-[revision 2a59328](https://huggingface.co/datasets/LAMDA-NeSy/ChinaTravel-Sandbox/tree/2a59328eccab17df86e5201f2d238ddede7f2b5f).
+[revision f03cc34](https://huggingface.co/datasets/LAMDA-NeSy/ChinaTravel-Sandbox/tree/f03cc343e84a74d4e3505d78fbacb5a54faff701).
 Use the Query CSVs from
-[revision fb8e7dc](https://huggingface.co/datasets/LAMDA-NeSy/ChinaTravel/tree/fb8e7dc906a3eaa6d6676ae91d9c5f208028ca9d).
+[revision a52ee09](https://huggingface.co/datasets/LAMDA-NeSy/ChinaTravel/tree/a52ee096296013f51292a6cb4dc46828f3ec438e).
 From the repo root, run:
 
 ```bash
