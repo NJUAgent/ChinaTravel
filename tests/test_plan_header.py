@@ -1,6 +1,7 @@
 import copy
 import unittest
 
+from chinatravel.agent.nesy_verifier.verifier.commonsense_constraint_nl import collect_header_error
 from chinatravel.symbol_verification.commonsense_constraint import Is_activity_grounded
 
 QUERY = {"start_city": "南京", "target_city": "上海", "people_number": 1}
@@ -16,7 +17,9 @@ class PlanHeaderTest(unittest.TestCase):
         for item, day in zip(plan["itinerary"], days):
             item["day"] = day
         table, _ = Is_activity_grounded(query, plan)
-        return table.iloc[0].sum() == 0
+        passed = table.iloc[0].sum() == 0
+        self.assertEqual(collect_header_error(query, plan) == [], passed)
+        return passed
 
     def test_days_are_numbered_from_one_in_order(self):
         self.assertTrue(self.passes())

@@ -1,5 +1,5 @@
 import math
-from numbers import Integral
+import re
 import sys
 
 
@@ -610,11 +610,20 @@ def minimum_rooms(symbolic_input):
 
     room_type is the number of beds per room. Type 1 covers both single-bed and
     king-bed rooms, so either type can hold two people. When the query fixes
-    the room count, its hard constraint decides whether that count is met.
+    the room count, its hard constraint decides whether that count is met. A
+    count that is only one alternative of an "or" rule does not fix it.
     """
-    if any("room_count(" in rule for rule in symbolic_input.get("hard_logic_py") or []):
-        return 1
+    for rule in symbolic_input.get("hard_logic_py") or []:
+        if "room_count(" in rule and not re.search(r"\bor\b", rule):
+            return 1
     return max(1, math.ceil(symbolic_input["people_number"] / 2))
+
+
+def has_enough_rooms(symbolic_input, rooms):
+    """Accept whole numbers, including 2.0, that reach the minimum."""
+    if isinstance(rooms, bool) or not isinstance(rooms, (int, float)):
+        return False
+    return rooms % 1 == 0 and rooms >= minimum_rooms(symbolic_input)
 
 
 def Is_hotels_correct(symbolic_input, plan_json, verbose=False): 
@@ -688,11 +697,7 @@ def Is_hotels_correct(symbolic_input, plan_json, verbose=False):
                 error_info.append("Room information should be provided")
 
             rooms = activity_i.get("rooms")
-            if rooms is not None and (
-                isinstance(rooms, bool)
-                or not isinstance(rooms, Integral)
-                or rooms < minimum_rooms(symbolic_input)
-            ):
+            if rooms is not None and not has_enough_rooms(symbolic_input, rooms):
                 table_statistics.loc[0,  'Incorrect Information of Accommodation on price or room type'] = 1
                 error_info.append("Too few rooms for the travelers in accommodation [{}], rooms: {}.".format(activity_i["position"], rooms))
             
