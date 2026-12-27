@@ -236,6 +236,8 @@ python run_exp.py \
 
 ## 📊 测评
 
+[Qwen3-8B NeSy-Plan 榜单基线](benchmarks/qwen3-8b-nesy-plan/README.md) 提供逐题结果、评分、搜索效率指标和复验步骤。
+
 结果、Query 和沙盒必须使用同一种语言：
 
 ```bash
