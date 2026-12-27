@@ -81,6 +81,12 @@ if __name__ == "__main__":
     res_dir = runtime.result_dir
     log_dir = runtime.log_dir
     agent = runtime.agent
+    metadata = {
+        **worker_metadata(),
+        "model": args.llm,
+        "split": args.splits,
+        "oracle_translation": args.oracle_translation,
+    }
 
     print("res_dir: ", res_dir)
     print("log_dir:", log_dir)
