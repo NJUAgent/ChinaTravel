@@ -461,7 +461,6 @@ def collect_hotels_error(symbolic_input, plan_json, verbose=False):
                 if abs(activity_i["rooms"] * activity_i["price"] - activity_i["cost"]) > .1:
                     error_info.append("Incorrect cost information of accommodation. [cost = price * rooms]")
             except: 
-                table_statistics.loc[0,  'Incorrect cost Information of Accommodation'] = 1
                 error_info.append("Cost and rooms information should be provided. [cost = price * rooms]")
             
 
@@ -534,7 +533,6 @@ def collect_restaurants_error(symbolic_input, plan_json, verbose=False):
                 try:
                     activity_i["price"]
                     if activity_i["price"] != 0:
-                        table_statistics.loc[0,  'Incorrect price Information of Restruants'] = 1
                         error_info.append(f"Have breakfast at hotel in day {day_i+1}, price should be 0")
                 except: 
                     error_info.append(f"The breakfast activity, {activity_i['position']} in day {day_i+1}, shoud provide the price information. If you have breakfast at hotel, the price is 0.")

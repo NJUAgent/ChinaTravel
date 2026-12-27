@@ -64,6 +64,28 @@ class RoomCountTest(unittest.TestCase):
             with self.subTest(rooms=rooms):
                 self.assertFalse(self.passes(3, rooms, 2))
 
+    def test_feedback_reports_missing_or_invalid_rooms(self):
+        hotel = self.hotels[1]
+        query = {"target_city": "南京", "people_number": 2, "hard_logic_py": []}
+        for rooms in ({}, {"rooms": None}, {"rooms": "one"}):
+            with self.subTest(rooms=rooms):
+                activity = {
+                    "type": "accommodation", "position": hotel["name"], "price": int(hotel["price"]),
+                    "room_type": 1, "cost": int(hotel["price"]), **rooms,
+                }
+                errors = feedback.collect_hotels_error(query, {"itinerary": [{"activities": [activity]}]})
+                self.assertIn("Cost and rooms information should be provided. [cost = price * rooms]", errors)
+
+    def test_feedback_reports_a_charged_hotel_breakfast(self):
+        activity = {
+            "type": "breakfast", "position": self.hotels[1]["name"], "price": 20, "cost": 40,
+            "start_time": "07:30", "end_time": "08:00",
+        }
+        query = {"target_city": "南京", "people_number": 2, "hard_logic_py": []}
+        errors = feedback.collect_restaurants_error(query, {"itinerary": [{"activities": [activity]}]})
+        self.assertIn("Have breakfast at hotel in day 1, price should be 0", errors)
+        self.assertFalse([error for error in errors if "shoud provide the price" in error])
+
     def test_room_type_must_match_the_hotel(self):
         self.assertFalse(self.passes(2, 1, 1, room_type=2))
         self.assertFalse(self.passes(2, 1, 2, room_type=1))
