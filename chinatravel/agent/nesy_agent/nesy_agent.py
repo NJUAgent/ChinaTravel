@@ -1,3 +1,4 @@
+from chinatravel.evaluation.runtime_telemetry import phase, search_progress, search_stop
 import os
 import sys
 import time
@@ -142,10 +143,17 @@ class NesyAgent(BaseAgent):
         # natural language -> symoblic language -> plan
 
         if not oralce_translation:
-            query = self.translate_nl2sl(query, load_cache=load_cache)
+            with phase("translation"):
+                query = self.translate_nl2sl(query, load_cache=load_cache)
 
 
-        succ, plan = self.symbolic_search(query)
+        self._search_counters_ready = False
+        with phase("search"):
+            try:
+                succ, plan = self.symbolic_search(query)
+            finally:
+                if self._search_counters_ready:
+                    search_progress(self)
 
         if succ:
             plan_out = plan
@@ -861,6 +869,12 @@ class NesyAgent(BaseAgent):
         # exit(0)
         return reranking_list
 
+    def record_search_stop(self, reason):
+        search_stop(
+            reason, self.TIME_CUT, time.time() - self.time_before_search,
+            self.llm_inference_time_count,
+        )
+
     def dfs_poi(
         self, query, poi_plan, plan, current_time, current_position, current_day=0
     ):
@@ -871,6 +885,7 @@ class NesyAgent(BaseAgent):
             > self.TIME_CUT + self.llm_inference_time_count
         ):
 
+            self.record_search_stop("recursive_budget")
             raise TimeOutError
 
         if self.check_if_too_late(
@@ -1517,6 +1532,7 @@ class NesyAgent(BaseAgent):
         self.commonsense_pass_count = 0
         self.logical_pass_count = 0
         self.all_constraints_pass = 0
+        self._search_counters_ready = True
 
         self.least_plan_schema, self.least_plan_comm, self.least_plan_logic = None, None, None
         self.least_plan_logical_pass = -1
@@ -1623,9 +1639,11 @@ class NesyAgent(BaseAgent):
 
                         print(success, plan)
                         if success:
+                            self.record_search_stop("accepted_plan")
                             return True, plan
                         else:
                             if time.time() > self.time_before_search + self.TIME_CUT:
+                                self.record_search_stop("outer_wall_budget")
                                 print("Searching TIME OUT !!!")
                                 return False, {"error_info": "TimeOutError"}
 
@@ -1660,9 +1678,11 @@ class NesyAgent(BaseAgent):
 
                     print(success, plan)
                     if success:
+                        self.record_search_stop("accepted_plan")
                         return True, plan
                     else:
                         if time.time() > self.time_before_search + self.TIME_CUT:
+                            self.record_search_stop("outer_wall_budget")
                             print("Searching TIME OUT !!!")
                             return False, {"error_info": "TimeOutError"}
 
@@ -1670,6 +1690,7 @@ class NesyAgent(BaseAgent):
                         print("search failed given the intercity-transport and hotels, backtrack...")
 
 
+        self.record_search_stop("exhausted")
         return False, {"error_info": "No solution found."}
 
     def symbolic_search(self, symoblic_query):
@@ -1681,6 +1702,7 @@ class NesyAgent(BaseAgent):
         ):
             pass
         else:
+            search_stop("unsupported_cities")
             return False, {"error_info": f"Unsupported cities {symoblic_query['start_city']} -> {symoblic_query['target_city']}."}
 
         if self.preference_search:

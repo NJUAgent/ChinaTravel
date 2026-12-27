@@ -57,6 +57,7 @@ if __name__ == "__main__":
     print(args)
 
     from chinatravel.data.load_datasets import load_query, save_json_file
+    from chinatravel.evaluation.runtime_telemetry import attempt, worker_metadata
 
     query_index, query_data = load_query(args)
     print(len(query_index), "samples")
@@ -132,7 +133,11 @@ if __name__ == "__main__":
             succ, plan = agent.solve(query_i, prob_idx=data_idx, oracle_verifier=True)
 
         elif args.agent in ["LLMNeSy", "RuleNeSy"]:
-            succ, plan = agent.run(query_i, load_cache=True, oralce_translation=args.oracle_translation, preference_search=args.preference_search)
+            with attempt(data_idx, os.path.join(log_dir, "telemetry"), metadata) as measurement:
+                succ, plan = agent.run(query_i, load_cache=True, oralce_translation=args.oracle_translation, preference_search=args.preference_search)
+                measurement["status"] = plan.get("status", "completed")
+                measurement["agent_accepted"] = bool(succ)
+                save_json_file(json_data=plan, file_path=os.path.join(res_dir, f"{data_idx}.json"))
 
         elif args.agent == "TPCAgent":
             succ, plan = agent.run(query_i, prob_idx=data_idx, oralce_translation=args.oracle_translation)
@@ -140,6 +145,5 @@ if __name__ == "__main__":
         if succ:
             succ_count += 1
 
-        save_json_file(
-            json_data=plan, file_path=os.path.join(res_dir, f"{data_idx}.json")
-        )
+        if args.agent not in ["LLMNeSy", "RuleNeSy"]:
+            save_json_file(json_data=plan, file_path=os.path.join(res_dir, f"{data_idx}.json"))

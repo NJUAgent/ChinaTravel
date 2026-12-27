@@ -241,3 +241,32 @@ would ask the server for JSON mode, so plain `run_exp.py` with that client
 does not reproduce the archived generation path. Omitting the generic
 client's token limit and setting a server cap addresses length budgeting
 only. The commands above use the archived client policy directly.
+
+### Runtime measurements for new runs
+
+NeSy workers write one JSON record per query attempt under the runtime log
+directory's `telemetry/` subdirectory. Each record has a unique attempt ID.
+Keep this directory with the run logs. `--skip 1` still depends on the plan
+file, so a telemetry record from a server failure does not prevent a retry.
+
+The records include end-to-end elapsed time, per-phase elapsed and process
+CPU time, model call counts and duration, and the search stop reason. The
+search phase starts before symbolic setup. At a search stop, the record also
+gives the elapsed time on the existing budget clock and the model wait
+credited by the planner. The requests made by `generate.py` supply HTTP
+attempt counts and backoff time. Adapters that only expose logical calls
+leave the underlying HTTP fields absent. Worker peak RSS is the Linux process
+high-water mark since startup. It can carry over from earlier queries.
+
+Start the resource sampler alongside the batch on Linux. Select the physical
+GPU indices used for that batch and stop the sampler when the batch ends.
+
+```bash
+python benchmarks/qwen3-8b-nesy-plan/sample_resources.py \
+  --gpus 0,1 --output artifacts/benchmark-run/hardware-samples.jsonl
+```
+
+Record the actual worker and server counts in the run configuration. Use the
+sampled GPU memory and cgroup CPU counters in the hardware appendix. The CPU
+counters are cumulative for the cgroup and GPU memory is sampled per device.
+Neither measurement is attributed to individual queries.

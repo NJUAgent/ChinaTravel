@@ -22,6 +22,7 @@ from recheck import BUNDLE, ROOT, verify_sandbox
 from chinatravel.agent import load_model
 from chinatravel.agent.llms import AbstractLLM
 from chinatravel.data import load_datasets
+from chinatravel.evaluation.runtime_telemetry import http_attempt, retry_backoff
 
 
 RETRIES = 3
@@ -48,7 +49,7 @@ class QwenBaseline(AbstractLLM):
             attempt_started = time.time()
             wait = min(MAX_RETRY_WAIT, 5 * 2**attempt) * random.uniform(0.5, 1)
             try:
-                with self.opener.open(request, timeout=300) as response:
+                with http_attempt(retry=attempt > 0), self.opener.open(request, timeout=300) as response:
                     completion = json.load(response)
                 text = completion["choices"][0]["text"]
                 tokens = completion["usage"]["completion_tokens"]
@@ -72,7 +73,8 @@ class QwenBaseline(AbstractLLM):
                 return text, tokens
             print(f"Model request attempt {attempt + 1}/{RETRIES + 1} failed: {failure!r}", file=sys.__stderr__)
             if attempt < RETRIES:
-                time.sleep(wait)
+                with retry_backoff():
+                    time.sleep(wait)
         raise ModelServerError(f"No usable response after {RETRIES + 1} attempts: {failure!r}") from failure
 
     def _get_response(self, messages, one_line, json_mode):

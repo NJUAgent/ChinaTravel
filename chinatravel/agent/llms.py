@@ -19,6 +19,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any
 
+from chinatravel.evaluation.runtime_telemetry import model_call
 from chinatravel.json_utils import repair_json
 
 
@@ -230,9 +231,8 @@ class AbstractLLM(ABC):
     ) -> str:
         if one_line and json_mode:
             raise self.ModeError("one_line and json_mode cannot be True at the same time")
-        if kwargs:
+        with model_call():
             return self._get_response(messages, one_line, json_mode, **kwargs)
-        return self._get_response(messages, one_line, json_mode)
 
     @abstractmethod
     def _get_response(
