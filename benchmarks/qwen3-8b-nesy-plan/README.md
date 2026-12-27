@@ -110,6 +110,13 @@ files contain all 908 result records. Rechecking does not require model
 inference. Regenerating plans is a separate experiment and can produce
 different outcomes under stochastic sampling.
 
+Six human records contain bare `NaN` values in one train's `price` and `cost`
+fields: lines 11, 27 and 59 of `human-default.jsonl`, and lines 11, 27 and 103
+of `human-oracle.jsonl`. The sandbox has no fare for these train segments, and
+the planner saved the missing values as `NaN`. Python's `json` module, which
+the recheck uses, accepts them, but strict JSON parsers reject these lines.
+All six records fail the evaluation and are counted as failures above.
+
 ## Regenerate plans with the archived inference policy
 
 The generation code in the manifest identifies the agent revision. The
@@ -207,12 +214,28 @@ for pid in "${workers[@]}"; do wait "$pid" || status=1; done
 test "$status" -eq 0
 ```
 
-Use a fresh output directory for an independent repeat. If a server failure or
-timeout interrupts a model call, the affected worker logs the error and exits
-without saving a result for the current query. Restore the server and rerun
-the same command. With `--skip 1`, it keeps saved results, reuses cached
-translations and continues with the remaining queries. Isolated planner errors
-are saved as skipped results, so a resumed run does not retry them.
+Use a fresh output directory for an independent repeat. The adapter does not
+retry failed requests. On a timeout, connection error or HTTP error status,
+the affected worker logs the error and exits without saving a result for the
+current query. Restore the server and rerun the same command. With `--skip 1`,
+it keeps saved results, reuses cached translations and continues with the
+remaining queries.
+
+Isolated planner errors are saved with `"status": "skipped"`, and a resumed run
+does not retry them. An HTTP 200 response with a truncated or incomplete API
+body is currently saved the same way. Before resuming or scoring, list the
+skipped results:
+
+```bash
+grep -rl '"status": "skipped"' artifacts/regenerate/qwen3-8b/easy/results
+```
+
+Check the traceback for each one in the worker log. If the error was raised in
+`_get_response` in `generate.py`, the API response was unusable. Delete that
+result file and rerun the command to retry the query. Keep all other skipped
+results. A valid completion with a wrong city or malformed generated JSON is a
+model outcome and must not be retried. The archived Barcelona record is one
+example and remains a scored failure.
 
 The adapter renders the tokenizer's chat template with thinking enabled,
 then uses raw completions for both translation and search. Sampling uses
