@@ -14,6 +14,21 @@ ROOT = BUNDLE.parents[1]
 sys.path.insert(0, str(ROOT))
 
 
+def verify_sandbox(root, expected_hashes):
+    actual = {path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file()}
+    expected = set(expected_hashes)
+    if actual != expected:
+        raise ValueError(
+            f"Installed Chinese sandbox file list mismatch. "
+            f"Missing: {sorted(expected - actual)}. Extra: {sorted(actual - expected)}."
+        )
+    for name, expected_hash in expected_hashes.items():
+        with (root / name).open("rb") as stream:
+            actual_hash = hashlib.file_digest(stream, "sha256").hexdigest()
+        if actual_hash != expected_hash:
+            raise ValueError(f"Installed Chinese sandbox SHA-256 mismatch: {name}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", choices=("easy-default", "easy-oracle", "human-default", "human-oracle"))
@@ -25,6 +40,8 @@ def main():
     from chinatravel.data import load_datasets
 
     manifest = json.loads((BUNDLE / "manifest.json").read_text())
+    sandbox_hashes = json.loads((BUNDLE / manifest["sandbox_zh_file_manifest"]).read_text())
+    verify_sandbox(ROOT / "chinatravel/environment/database", sandbox_hashes)
     run = manifest["runs"][args.run]
     split, method = run["split"], run["method"]
     archived = (BUNDLE / run["file"]).read_bytes()
@@ -56,7 +73,12 @@ def main():
     os.chdir(output)
     sys.argv = ["eval_exp.py", "--splits", split, "--method", method, "--lang", "zh"]
     with patch.object(load_datasets, "_read_huggingface_split", return_value=queries):
-        runpy.run_path(str(ROOT / "eval_exp.py"), run_name="__main__")
+        evaluation = runpy.run_path(str(ROOT / "eval_exp.py"), run_name="__main__")
+    actual = len(evaluation["all_pass_id"])
+    expected = run["expected_all_pass"]
+    if actual != expected:
+        raise ValueError(f"{args.run}: expected {expected}/{run['count']} all-pass, got {actual}/{run['count']}")
+    print(f"Verified {args.run}: {actual}/{run['count']} all-pass")
 
 
 if __name__ == "__main__":

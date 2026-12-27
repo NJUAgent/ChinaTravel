@@ -5,28 +5,32 @@
       "method": "LLMNeSy_Qwen3-8B",
       "count": 300,
       "file": "easy-default.jsonl",
-      "sha256": "477dddbe5d883570fde6b276137a3562b142e11e869c2b4c52994349ad94744b"
+      "sha256": "477dddbe5d883570fde6b276137a3562b142e11e869c2b4c52994349ad94744b",
+      "expected_all_pass": 214
     },
     "easy-oracle": {
       "split": "easy",
       "method": "LLMNeSy_Qwen3-8B_oracletranslation",
       "count": 300,
       "file": "easy-oracle.jsonl",
-      "sha256": "080c49818cabab6affb269ab533af9c005e9b238d14fa020b7952f5795318c69"
+      "sha256": "080c49818cabab6affb269ab533af9c005e9b238d14fa020b7952f5795318c69",
+      "expected_all_pass": 230
     },
     "human-default": {
       "split": "human",
       "method": "LLMNeSy_Qwen3-8B",
       "count": 154,
       "file": "human-default.jsonl",
-      "sha256": "69f60945c22415b7478d6f05d10596cc5405dbec3d1db4024aafdb5bc8bdf66d"
+      "sha256": "69f60945c22415b7478d6f05d10596cc5405dbec3d1db4024aafdb5bc8bdf66d",
+      "expected_all_pass": 88
     },
     "human-oracle": {
       "split": "human",
       "method": "LLMNeSy_Qwen3-8B_oracletranslation",
       "count": 154,
       "file": "human-oracle.jsonl",
-      "sha256": "8594027987db6ec1c13db18761f8190fe873377910bcb5db0daad9b44c831dc2"
+      "sha256": "8594027987db6ec1c13db18761f8190fe873377910bcb5db0daad9b44c831dc2",
+      "expected_all_pass": 92
     }
   },
   "datasets": {
@@ -104,5 +108,12 @@
     "source": "https://huggingface.co/Qwen/Qwen3-8B",
     "revision": "b968826d9c46dd6066d109eabc6255188de91218"
   },
-  "sandbox_zh_sha256": "73d8cc9a310d565975254e1feac043bdb325ed0bd66fea93898a6b62e6be4505"
+  "sandbox_zh_sha256": "73d8cc9a310d565975254e1feac043bdb325ed0bd66fea93898a6b62e6be4505",
+  "sandbox_zh_file_manifest": "sandbox-zh-files.json",
+  "request_context_policy": {
+    "prompt_rejected_at_or_above_tokens": 8192,
+    "request_max_tokens": "min(4096, 8192 - prompt_tokens)",
+    "input_token_maxx_counts_rejected_prompts": true,
+    "shared_by_translation_and_search": true
+  }
 }

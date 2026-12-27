@@ -29,7 +29,7 @@ commonsense and hard-logic checks. P50 and P90 are per-query percentiles.
 | Input tokens P50 / P90 | 23,528 / 1,682,889 | 10,573 / 550,204 | 100,023 / 1,320,200 | 16,098 / 1,231,965 |
 | LLM recommendations P50 / P90 | 19 / 3,878 | 13 / 1,343 | 161 / 2,907 | 26 / 2,743 |
 | Recommendation format errors P50 / P90 | 2 / 9 | 2 / 6 | 2 / 8.8 | 2 / 6 |
-| Search timeout flags | 138 | 69 | 95 | 61 |
+| No agent-accepted plan, search wall time >300 s | 138 | 69 | 95 | 61 |
 
 Micro counts individual checks. Macro requires all checks of that type to
 pass for the query. Conditional hard logic counts successes only for
@@ -40,8 +40,10 @@ agent's counters and do not cover every HTTP request.
 The human default run contains one skipped query, `h20241029143533982475`.
 Translation selected Barcelona, while the planning destination in the source
 record is Beijing. The record remains a failure in the quality denominator
-and has no efficiency measurements. Timeout flags follow the runner's
-instrumentation. Returned fallback plans are still evaluated.
+and has no efficiency measurements. The runner records `time_out_flag` on its fallback path when no plan passed
+its own checks and search wall time exceeded 300 seconds. The archive does
+not distinguish a cutoff from an exhausted search. Returned fallback plans
+are still evaluated.
 
 ## Execution environment
 
@@ -55,6 +57,12 @@ instrumentation. Returned fallback plans are still evaluated.
   tokens, up to 4,096 generated tokens per request, GPU memory utilization
   0.95 and prefix caching disabled. The [manifest](manifest.json) pins the
   generation commit, weights, query data and sandbox.
+- NL-to-symbolic translation and planning shared those same services. The
+  client requested `min(4096, 8192 - prompt_tokens)` generated tokens. It
+  recorded prompt length before rejecting prompts at or above 8,192 tokens
+  locally. Thus `input_token_maxx` includes prompts that were never sent.
+  The default runs have 56 records above 4,096 and five above 8,192; those
+  five maxima represent rejected prompt attempts, not a larger server context.
 - A short tail-phase observation measured 6.6–9.8 GiB PSS per active planner.
   Full-run peak memory and per-query process CPU time were not captured.
 
@@ -70,7 +78,10 @@ Planning search is timed after NL-to-symbolic translation. The recursive
 search checks a 300-second budget after subtracting cumulative model-call
 wait. This makes the recursive budget less sensitive to decoding speed and
 service contention. Outer checks still use wall time after search branches
-return, and local work is sensitive to CPU and scheduling. Subtracted time is
+return, so slower inference or service contention can change which candidates
+are explored and can affect pass rates. Local work is also sensitive to CPU
+and scheduling. The archive records no termination reason, so it cannot
+attribute individual failures to the outer cutoff. Subtracted time is
 elapsed time, not CPU time or a hard end-to-end deadline. These timings are
 descriptive for this configuration and do not rank the leaderboard.
 
@@ -90,9 +101,11 @@ for run in easy-default easy-oracle human-default human-oracle; do
 done
 ```
 
-The command verifies the archived bytes, query CSV hash and UID coverage,
+The command verifies the archived bytes, query CSV hash, installed Chinese
+sandbox files and UID coverage,
 restores per-UID JSON files, and runs the standard evaluator. It writes quality
-CSVs, `efficiency_per_query.csv` and `efficiency_summary.csv`. The four JSONL
+CSVs, `efficiency_per_query.csv` and `efficiency_summary.csv`, and exits with an
+error if the all-pass count differs from the manifest. The four JSONL
 files contain all 908 result records. Rechecking does not require model
 inference. Regenerating plans is a separate experiment and can produce
 different outcomes under stochastic sampling.
